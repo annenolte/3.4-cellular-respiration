@@ -1,0 +1,2065 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pip's Water & Chemistry Deep Dive</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#16351f; --leaf:#4cc94c; --leaf-d:#1d6b2c; --leaf-l:#8be86a;
+  --sun:#ffd23f; --pink:#ff6fae; --paper:#fffdf3;
+  --pix:'Press Start 2P', ui-monospace, monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#8fd8ff;font-family:Nunito,system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;width:100%;height:100%}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.lbl{position:absolute;left:0;top:0;padding:4px 11px 5px;border-radius:999px;background:#fff;border:2.5px solid var(--c);font-weight:900;font-size:13px;white-space:nowrap;box-shadow:0 3px 0 var(--c);color:var(--ink);visibility:hidden;will-change:transform,opacity}
+.lbl::after{content:"";position:absolute;left:50%;bottom:-10px;width:3px;height:7px;background:var(--c);transform:translateX(-50%)}
+.lbl small{font-weight:800;opacity:.7;margin-left:4px}
+.lbl.region{background:none;border:none;box-shadow:none;font-family:var(--pix);font-size:10px;letter-spacing:1px;color:var(--c);text-shadow:0 2px 0 rgba(255,255,255,.85)}
+.lbl.region::after{display:none}
+.lbl.big{font-size:15px;padding:6px 14px 7px}
+.lbl.huge{font-size:19px;padding:7px 16px 8px}
+.lbl.hot{background:var(--c);color:#fff}
+.lbl.flat::after{display:none}
+
+#bubble{position:fixed;left:0;top:0;max-width:min(430px,64vw);background:#fff;border:3px solid var(--leaf-d);border-radius:16px;padding:10px 15px 12px;font-weight:800;font-size:clamp(14px,1.45vw,18px);line-height:1.38;box-shadow:0 5px 0 var(--leaf-d);transform-origin:12% 100%;pointer-events:none;opacity:0}
+#bubble::before{content:"";position:absolute;left:16px;bottom:-15px;border-left:10px solid transparent;border-right:10px solid transparent;border-top:13px solid var(--leaf-d)}
+#bubble::after{content:"";position:absolute;left:20px;bottom:-9px;border-left:6px solid transparent;border-right:6px solid transparent;border-top:9px solid #fff}
+#bubble .who{font-family:var(--pix);font-size:9px;color:#2fa34a;display:block;margin-bottom:5px;letter-spacing:1px}
+
+.card{position:fixed;background:var(--paper);border:4px solid var(--leaf-d);border-radius:18px;box-shadow:0 6px 0 var(--leaf-d);opacity:0;pointer-events:none}
+.pixhead{font-family:var(--pix);font-size:12px;color:var(--leaf-d);letter-spacing:1px;line-height:1.5}
+#card{left:50%;top:64px;transform:translateX(-50%);padding:12px 18px 14px;text-align:center;width:max-content;max-width:min(94vw,760px)}
+#card .row{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:center;gap:7px;margin-top:9px;font-weight:900;font-size:clamp(13px,1.7vw,19px)}
+#card .sub{font-weight:800;font-size:13.5px;margin-top:8px;line-height:1.4}
+#card .sub b{font-weight:900}
+.chip{display:inline-flex;flex-direction:column;align-items:center;padding:5px 10px;border-radius:10px;color:#fff;line-height:1.1}
+.chip i{font-style:normal;font-size:10px;font-weight:800;opacity:.9;margin-top:3px}
+.op{padding-top:6px}
+.c-co2{background:#3b3b4f}.c-h2o{background:#2f8fff}.c-sun{background:#ffb703;color:#3a2400}.c-glu{background:#e08a00}.c-o2{background:#ff4d4d}
+.c-atp{background:#ffb703;color:#3a2400}.c-nadph{background:#6a2cff}.c-adp{background:#8a9bb5}.c-nadp{background:#a996d6}.c-g3p{background:#e09a00}
+.legend{display:flex;flex-wrap:wrap;gap:10px 14px;justify-content:center;margin-top:9px;font-weight:900;font-size:13.5px}
+.dot{display:inline-block;width:15px;height:15px;border-radius:50%;vertical-align:-3px;margin-right:5px;border:2px solid rgba(0,0,0,.25)}
+.io{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;margin-top:10px}
+.io .box{border-radius:12px;padding:8px 12px;font-weight:900;font-size:15px;line-height:1.5}
+.io .in{background:#e6f3ff;border:2.5px solid #3d8bff}.io .out{background:#fff1d6;border:2.5px solid #e09a00}
+.io .box small{display:block;font-family:var(--pix);font-size:8px;letter-spacing:1px;margin-bottom:4px;opacity:.75}
+.io .mid{font-family:var(--pix);font-size:10px;color:var(--leaf-d);line-height:1.6}
+.oil{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.oil div{border-radius:12px;padding:10px 12px;font-weight:900;font-size:16px;line-height:1.3}
+.oil .o{background:#ffe3d1;border:2.5px solid #ff7a2f}.oil .r{background:#dcf7e6;border:2.5px solid #2fb36a}
+.oil big{display:block;font-family:var(--pix);font-size:17px;margin-bottom:6px}
+.redox-eq{position:relative;margin:30px auto 26px;font-weight:900;font-size:clamp(14px,1.8vw,20px);white-space:nowrap}
+.redox-eq .arc{position:absolute;font-size:12px;font-weight:900;border:3px solid;border-radius:12px;height:20px;left:var(--l);width:var(--w)}
+.redox-eq .arc.up{bottom:100%;border-bottom:none;border-radius:12px 12px 0 0;margin-bottom:2px;border-color:#2fb36a;color:#1e8a4e}
+.redox-eq .arc.dn{top:100%;border-top:none;border-radius:0 0 12px 12px;margin-top:2px;border-color:#ff7a2f;color:#d65a10}
+.redox-eq .arc span{position:absolute;left:50%;transform:translateX(-50%);background:var(--paper);padding:0 6px;white-space:nowrap}
+.redox-eq .arc.up span{top:-11px}.redox-eq .arc.dn span{bottom:-11px}
+.meter{margin-top:9px;width:min(340px,80vw)}
+.meter .bar{height:18px;border-radius:9px;background:#e8e8e8;border:2.5px solid #2f6f8f;overflow:hidden}
+.meter .fill{height:100%;background:linear-gradient(90deg,#9ad8ff,#2f8fff);width:0%}
+.meter .lab{display:flex;justify-content:space-between;font-weight:900;font-size:12.5px;margin-top:3px}
+table.cmp{border-collapse:separate;border-spacing:4px;margin-top:8px;font-size:13px;font-weight:800;text-align:left}
+table.cmp th{font-weight:900;font-size:13.5px;padding:5px 8px;border-radius:8px;color:#fff}
+table.cmp td{padding:5px 8px;border-radius:8px;background:#fff;line-height:1.3}
+#info table.cmp{width:100%;table-layout:fixed;font-size:11px;border-spacing:3px}
+#info table.cmp th{font-size:11.5px;padding:4px}#info table.cmp td{padding:4px 5px}
+table.cmp td:first-child{background:none;font-weight:900;text-align:right;opacity:.75}
+
+#final{right:clamp(12px,4vw,56px);top:50%;transform:translateY(-50%);width:min(500px,92vw);padding:18px 18px 16px;max-height:calc(100vh - 110px);overflow:auto}
+#final .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:12px 0 12px}
+#final .col{border-radius:12px;padding:10px 12px;font-size:14px;font-weight:800;line-height:1.35}
+#final .col h3{margin:0 0 4px;font-size:16px;font-weight:900}
+#final .col p{margin:3px 0}
+#final .lr{background:#fff3c4;border:2.5px solid #f2b705}
+#final .cc{background:#d9f7e6;border:2.5px solid #2fa36b}
+#final .where{opacity:.75;font-size:13px}
+#final .btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bigbtn{appearance:none;border:0;background:var(--pink);color:#fff;font-family:var(--pix);font-size:11px;line-height:1.5;padding:12px 14px;border-radius:10px;box-shadow:0 4px 0 #b83a76;cursor:pointer;width:100%}
+.bigbtn.y{background:#ffb703;color:#3a2400;box-shadow:0 4px 0 #b77f00}
+.bigbtn.g{background:var(--leaf);box-shadow:0 4px 0 var(--leaf-d)}
+.bigbtn:active{transform:translateY(2px);box-shadow:0 2px 0 rgba(0,0,0,.3)}
+
+#chapter{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:calc(12px + env(safe-area-inset-left,0px));display:flex;align-items:center;gap:9px;background:rgba(255,255,255,.95);border:3px solid var(--leaf-d);border-radius:12px;padding:7px 12px 7px 8px;box-shadow:0 4px 0 var(--leaf-d);font-weight:900;font-size:14px;max-width:calc(100vw - 24px);cursor:pointer}
+#chapter .num{font-family:var(--pix);font-size:9px;background:var(--leaf);color:#fff;padding:6px 6px 5px;border-radius:6px}
+#chapter .stage{font-size:11px;font-weight:800;opacity:.65;display:block;line-height:1}
+
+#info{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));width:min(330px,42vw);max-height:calc(100vh - 100px);overflow:auto;background:rgba(255,253,243,.97);border:3px solid var(--leaf-d);border-radius:14px;box-shadow:0 4px 0 var(--leaf-d);padding:11px 14px 12px;font-size:13.5px;line-height:1.42;font-weight:700;transition:opacity .35s,transform .35s;opacity:0;transform:translateX(24px);pointer-events:none}
+#info.on{opacity:1;transform:none;pointer-events:auto}
+#info .kick{font-family:var(--pix);font-size:8px;color:#2fa34a;letter-spacing:1px;line-height:1.6}
+#info h2{margin:6px 0 2px;font-size:17px;font-weight:900;line-height:1.2}
+#info .where{font-size:12.5px;opacity:.75;margin-bottom:4px}
+#info ul{margin:6px 0 0;padding-left:18px}
+#info li{margin:4px 0}
+#info b{font-weight:900}
+#info .term{margin-top:9px;background:#e9f9e1;border-radius:9px;padding:6px 9px;font-size:12.5px}
+#info .term b{color:#1d6b2c}
+#info .quiz{margin-top:9px;background:#ffe7f2;border-radius:9px;padding:6px 9px;font-size:12.5px}
+#info .quiz b{color:#c2307a}
+#info .stats{margin-top:9px;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#info .stats div{background:#eef8ff;border-radius:8px;padding:5px 8px;font-size:12px}
+#info .stats b{display:block;font-size:18px;color:#1d6b2c}
+#info svg{display:block;width:100%;height:auto;margin-top:8px}
+.spec{margin-top:8px}
+.spec .bar{height:16px;border-radius:6px;background:linear-gradient(90deg,#8a2be2 0%,#3b5bff 18%,#2fb6ff 30%,#36d24a 45%,#e8e21f 60%,#ff9a1f 75%,#ff2b2b 100%);position:relative}
+.spec .marks{display:flex;justify-content:space-between;font-size:11px;font-weight:900;margin-top:3px}
+.spec .marks span{flex:1;text-align:center}
+
+#wipe{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 50%,#fff 0%,#fffbe0 30%,#ffe066 70%,#ffb703 100%);display:grid;place-items:center}
+#wipe b{font-family:var(--pix);font-size:clamp(26px,6.5vw,70px);color:#ff6fae;text-shadow:5px 5px 0 #1d6b2c;font-weight:400;text-align:center;padding:0 20px}
+
+#controls{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(980px,calc(100vw - 20px));display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.96);border:3px solid var(--leaf-d);border-radius:14px;padding:7px 9px;box-shadow:0 4px 0 var(--leaf-d)}
+.btn{appearance:none;border:0;background:var(--leaf);color:#fff;font-weight:900;font-size:15px;min-width:38px;height:36px;padding:0 8px;border-radius:9px;cursor:pointer;box-shadow:0 3px 0 var(--leaf-d);display:grid;place-items:center;flex:none;font-family:inherit}
+.btn.alt{background:#e9f6e4;color:var(--leaf-d)}
+a.btn{text-decoration:none}
+.btn.off{background:#cfd8cc;color:#5d6b5a}
+.btn.quizb{background:#ff6fae;box-shadow:0 3px 0 #b83a76;font-size:13px}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--leaf-d)}
+.btn:focus-visible,.bigbtn:focus-visible,#go:focus-visible{outline:3px solid #ff6fae;outline-offset:2px}
+#timeline{position:relative;flex:1;height:34px;cursor:pointer;touch-action:none;min-width:80px}
+#track{position:absolute;left:0;right:0;top:50%;height:14px;transform:translateY(-50%);border-radius:7px;overflow:hidden;display:flex;background:#eee}
+#track .seg{height:100%;border-right:2px solid #fff}
+#track .seg:last-child{border-right:0}
+#fill{position:absolute;left:0;top:50%;height:14px;transform:translateY(-50%);border-radius:7px 0 0 7px;background:rgba(29,107,44,.45)}
+#knob{position:absolute;top:50%;left:0;width:16px;height:16px;background:#fff;border:3px solid var(--leaf-d);border-radius:4px;transform:translate(-50%,-50%) rotate(45deg)}
+#tip{position:absolute;bottom:40px;left:0;transform:translateX(-50%);background:var(--leaf-d);color:#fff;font-weight:900;font-size:12px;padding:4px 9px;border-radius:8px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .15s}
+#time{font-weight:900;font-variant-numeric:tabular-nums;font-size:13px;min-width:86px;text-align:center}
+
+#menu{position:fixed;left:12px;top:64px;width:min(330px,calc(100vw - 24px));max-height:calc(100vh - 150px);overflow:auto;background:rgba(255,253,243,.98);border:3px solid var(--leaf-d);border-radius:14px;box-shadow:0 4px 0 var(--leaf-d);padding:10px 12px;display:none;z-index:5}
+#menu.on{display:block}
+#menu h4{font-family:var(--pix);font-size:8px;letter-spacing:1px;color:#2fa34a;margin:10px 0 5px;line-height:1.6}
+#menu h4:first-child{margin-top:2px}
+#menu button{display:flex;gap:8px;align-items:center;width:100%;text-align:left;appearance:none;border:0;background:#fff;border-radius:9px;padding:6px 9px;margin:3px 0;font-family:inherit;font-weight:800;font-size:13.5px;color:var(--ink);cursor:pointer;border:2px solid #e4efdf}
+#menu button:hover{background:#eaf9e3}
+#menu button.cur{border-color:var(--leaf);background:#eaf9e3}
+#menu button i{font-style:normal;font-family:var(--pix);font-size:8px;background:var(--c);color:#3a2a00;padding:5px 5px 4px;border-radius:5px;min-width:26px;text-align:center}
+
+#start{position:fixed;inset:0;display:grid;place-items:center end;padding:0 6vw;background:radial-gradient(ellipse at 30% 55%,rgba(255,255,255,0) 30%,rgba(20,80,40,.28))}
+#start .panel{text-align:center;background:rgba(255,253,243,.96);border:4px solid var(--leaf-d);border-radius:20px;padding:22px 24px 20px;box-shadow:0 8px 0 var(--leaf-d);width:min(540px,92vw);max-height:calc(100vh - 40px);overflow:auto}
+#start h1{font-family:var(--pix);font-weight:400;font-size:clamp(14px,2vw,20px);line-height:1.6;margin:0 0 10px;color:var(--leaf-d)}
+#start h1 span{color:#ff6fae}
+#start p{margin:0 0 12px;font-weight:800;font-size:15.5px;line-height:1.4}
+#start ol{text-align:left;margin:0 0 14px;padding-left:22px;font-weight:800;font-size:13px;line-height:1.45;columns:2;column-gap:18px}
+#go{appearance:none;border:0;background:#ffb703;color:#3a2400;font-family:var(--pix);font-size:16px;padding:16px 26px;border-radius:12px;box-shadow:0 5px 0 #b77f00;cursor:pointer;animation:pulse 1.4s ease-in-out infinite}
+#go:active{transform:translateY(3px);box-shadow:0 2px 0 #b77f00}
+#start .hint{margin:12px 0 0;font-size:12px;font-weight:800;opacity:.65}
+#start a.alt{display:inline-block;text-decoration:underline;color:#2f8f4a;font-size:13px}
+#start .alt{margin-top:10px;appearance:none;border:0;background:none;color:#c2307a;font-weight:900;font-size:14px;text-decoration:underline;cursor:pointer;font-family:inherit}
+@keyframes pulse{50%{transform:scale(1.06)}}
+#err{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:30px;font-weight:900;font-size:18px;background:#fffdf3}
+
+/* ---------- quiz ---------- */
+#quiz{position:fixed;inset:0;background:rgba(18,50,28,.55);display:none;place-items:center;z-index:20;padding:12px}
+#quiz.on{display:grid}
+#quiz .qp{background:var(--paper);border:4px solid var(--leaf-d);border-radius:18px;box-shadow:0 8px 0 var(--leaf-d);width:min(980px,100%);max-height:calc(100vh - 24px);display:flex;flex-direction:column;overflow:hidden}
+#quiz .qhead{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:3px solid #d7ecd0;flex-wrap:wrap}
+#quiz .qhead h2{font-family:var(--pix);font-size:13px;font-weight:400;margin:0 auto 0 0;color:var(--leaf-d);line-height:1.5}
+.tab{appearance:none;border:2.5px solid var(--leaf-d);background:#fff;color:var(--leaf-d);font-weight:900;font-size:14px;padding:7px 12px;border-radius:10px;cursor:pointer;font-family:inherit}
+.tab.on{background:var(--leaf-d);color:#fff}
+#quiz .qbody{overflow:auto;padding:14px 16px 18px}
+#qx{appearance:none;border:0;background:#ffe0ec;color:#b8235f;font-weight:900;font-size:18px;width:38px;height:38px;border-radius:10px;cursor:pointer}
+.diag{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(250px,1fr);gap:14px;align-items:start}
+.diag svg{width:100%;height:auto;background:#fff;border-radius:12px;border:2.5px solid #d7ecd0}
+.blanks{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
+.blank{display:flex;align-items:center;gap:6px;font-weight:900;font-size:13.5px}
+.blank b{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:50%;background:var(--leaf-d);color:#fff;font-size:12px;flex:none}
+.blank select{flex:1;min-width:0;font-family:inherit;font-weight:800;font-size:13px;padding:5px 4px;border-radius:8px;border:2.5px solid #cfe3c8;background:#fff;color:var(--ink)}
+.blank.ok select{border-color:#2fb36a;background:#e3f8ea}
+.blank.no select{border-color:#ff5a5a;background:#ffe6e6}
+.qnote{font-size:12.5px;font-weight:800;opacity:.8;margin:10px 0 0;line-height:1.4}
+.qbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.qbtns .bigbtn{width:auto}
+.score{font-family:var(--pix);font-size:11px;color:var(--leaf-d);line-height:1.6}
+.mcq{max-width:720px;margin:0 auto}
+.mcq .qn{font-family:var(--pix);font-size:9px;color:#2fa34a;letter-spacing:1px;line-height:1.6}
+.mcq h3{font-size:19px;font-weight:900;margin:6px 0 12px;line-height:1.3}
+.opt{display:block;width:100%;text-align:left;appearance:none;border:2.5px solid #cfe3c8;background:#fff;border-radius:12px;padding:10px 13px;margin:7px 0;font-family:inherit;font-weight:800;font-size:15px;color:var(--ink);cursor:pointer}
+.opt:hover{border-color:var(--leaf)}
+.opt.ok{border-color:#2fb36a;background:#e3f8ea}
+.opt.no{border-color:#ff5a5a;background:#ffe6e6}
+.opt:disabled{cursor:default}
+.explain{margin-top:10px;background:#eef8ff;border-radius:10px;padding:9px 12px;font-weight:800;font-size:14px;line-height:1.4;display:none}
+.explain.on{display:block}
+.pbar{height:10px;border-radius:5px;background:#e6efe2;overflow:hidden;margin-bottom:12px}
+.pbar div{height:100%;background:var(--leaf);width:0%}
+
+
+.c-nadh{background:#6a2cff}.c-nad{background:#a996d6}.c-fadh{background:#d6336c}.c-pyr{background:#c9781a}.c-acoa{background:#1fa58c}.c-eth{background:#3d8bd6}.c-lac{background:#d94b6a}.c-heat{background:#ff7a2a}.c-e{background:#14a8c8}.c-hp{background:#ff4f9a}
+#card table.cmp.sum{margin:8px auto 0;font-size:12.5px;max-width:700px}
+#card table.cmp.sum td{text-align:left}
+#info table.cmp.sum td:first-child{text-align:right}
+#final .ox{background:#ffe6d6;border:2.5px solid #ff7a2f}
+#final .fe{background:#efe6ff;border:2.5px solid #9b6bff}
+.blanks{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.blank{min-width:0}
+.blank select{width:100%}
+.bigbtn.sm{width:auto;font-size:9px;padding:9px 12px;margin-top:6px}
+.frq{max-width:820px;margin:0 auto;display:grid;gap:18px}
+.frq .fq{background:#fff;border:2.5px solid #d7ecd0;border-radius:14px;padding:12px 14px}
+.frq .qn{font-family:var(--pix);font-size:9px;color:#2fa34a;letter-spacing:1px;line-height:1.6}
+.frq .prompt{font-weight:800;font-size:14.5px;line-height:1.5;margin:8px 0 4px}
+.frq .fpart{border-top:2px dashed #e4efdf;padding-top:10px;margin-top:10px}
+.frq .fqq{font-weight:800;font-size:14.5px;line-height:1.45;margin:0 0 6px}
+.frq textarea{display:block;width:100%;min-height:76px;font-family:inherit;font-weight:700;font-size:14px;line-height:1.4;border:2.5px solid #cfe3c8;border-radius:10px;padding:8px 10px;color:var(--ink);background:#fbfff8;resize:vertical}
+.frq textarea:focus{outline:3px solid #ff6fae;outline-offset:1px}
+.frq .ans{display:none;background:#eef8ff;border-radius:10px;padding:9px 12px;font-weight:800;font-size:14px;line-height:1.45;margin-top:8px}
+.frq .ans.on{display:block}
+.frq .ans b{color:#1d4f9a}
+.c-lig{background:#e0453a}.c-rec{background:#3d4fd6}.c-tra{background:#2fa36b}.c-res{background:#8a4dff}.c-con{background:#ff7a5c}.c-loc{background:#e0a000;color:#3a2400}.c-far{background:#2f8fff}
+.c-stim{background:#ff7a2f}.c-sens{background:#2f8fff}.c-cc{background:#6a2cff}.c-eff{background:#d6336c}.c-resp{background:#2fa36b}.c-gtp{background:#e0b000;color:#3a2400}.c-ins{background:#3d8bd6}.c-oxy{background:#ff6fae}
+@media (max-width:900px){
+  #info{width:min(330px,calc(100vw - 24px));top:64px}
+}
+@media (max-width:760px){
+  #start{place-items:start center;padding-top:4vh}
+  #start ol{columns:1}
+  #final{right:50%;transform:translate(50%,0);top:64px}
+  #chapter{font-size:12px}
+  .lbl{font-size:11px}.lbl.big{font-size:12.5px}.lbl.huge{font-size:14px}
+  #time,#prevBtn,#nextBtn,#speedBtn{display:none}
+  .diag{grid-template-columns:1fr}
+  .blanks{grid-template-columns:1fr}
+  .io{grid-template-columns:1fr}
+}
+.c-mat{background:#8a7a6a}.c-ele{background:#ff4d5e}.c-cmp{background:#2f8fff}.c-cov{background:#2fa36b}.c-ion{background:#8a4dff}.c-hb{background:#e0a000;color:#3a2400}.c-pol{background:#d6336c}.c-npol{background:#6b7c93}
+.c-coh{background:#2f8fff}.c-adh{background:#16a58c}.c-cap{background:#5a7dff}.c-sh{background:#ff7a2f}.c-evap{background:#ff6fae}.c-ice{background:#5fb8e0}.c-sol{background:#8a4dff}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="labels"></div>
+<div id="bubble"><span class="who">PIP</span><span id="say"></span></div>
+
+<div id="card" class="card" aria-live="polite"></div>
+<div id="info" aria-live="polite"></div>
+
+<div id="final" class="card">
+  <div class="pixhead">YOU DID IT! 🎉</div>
+  <div class="cols">
+    <div class="col lr"><h3>① Chemistry review</h3><p class="where">📍 atoms & the periodic table</p><p><b>Matter → elements → compounds.</b> CHON = 96% of living matter. Atomic # = protons. Bohr & Lewis models show electrons.</p></div>
+    <div class="col cc"><h3>② Bonds</h3><p class="where">📍 sharing or transferring e⁻</p><p><b>Covalent</b> (nonpolar = equal, polar = unequal), <b>ionic</b> (cation + anion), <b>hydrogen bonds</b> between polar molecules.</p></div>
+    <div class="col ox"><h3>③ Water is polar</h3><p class="where">📍 δ− oxygen, δ+ hydrogens</p><p>Polarity → hydrogen bonds → cohesion, adhesion, capillary action.</p></div>
+    <div class="col fe"><h3>④ Life-saving properties</h3><p class="where">📍 Topic 1.1</p><p>High specific heat, evaporative cooling, floating ice, and a versatile <b>solvent</b>.</p></div>
+  </div>
+  <div class="btns"><button class="bigbtn y" id="quizFinal">📝 REVIEW QUIZ</button><button class="bigbtn" id="replay">⟲ WATCH AGAIN</button></div>
+</div>
+
+<div id="chapter" title="Chapter list (C)"><span class="num" id="chNum">1/1</span><span><span class="stage" id="chStage"></span><span id="chName"></span></span></div>
+<div id="menu" role="dialog" aria-label="Chapters"></div>
+<div id="wipe"><b id="wipeText">ZOOM!</b></div>
+
+<div id="controls">
+  <a class="btn alt" id="homeBtn" href="index.html" aria-label="Home menu" title="Home menu (all study videos)">🏠</a>
+  <button class="btn alt" id="menuBtn" aria-label="Chapter list" title="Chapter list (C)">☰</button>
+  <button class="btn alt" id="prevBtn" aria-label="Previous chapter" title="Previous chapter (P)">⏮</button>
+  <button class="btn" id="playBtn" aria-label="Play or pause">▶</button>
+  <button class="btn alt" id="nextBtn" aria-label="Next chapter" title="Next chapter (N)">⏭</button>
+  <div id="timeline" role="slider" aria-label="Timeline" tabindex="0"><div id="track"></div><div id="fill"></div><div id="knob"></div><div id="tip"></div></div>
+  <span id="time">0:00 / 0:00</span>
+  <button class="btn alt" id="speedBtn" aria-label="Playback speed" title="Playback speed">1×</button>
+  <button class="btn alt" id="infoBtn" aria-label="Toggle study notes" title="Study notes (I)">ⓘ</button>
+  <button class="btn alt" id="musicBtn" aria-label="Toggle music" title="Music">🎵</button>
+  <button class="btn alt" id="soundBtn" aria-label="Toggle sound effects" title="Sound (M)">🔊</button>
+  <button class="btn quizb" id="quizBtn" aria-label="Open review quiz" title="Review quiz (Q)">📝</button>
+</div>
+
+<div id="start">
+  <div class="panel">
+    <h1>PIP'S <span>WATER &amp; CHEMISTRY</span> DEEP DIVE</h1>
+    <p>Everything from Unit 1, Topic 1.1: a chemistry review (atoms, the periodic table, Bohr &amp; Lewis models, bonds) and the amazing properties of water that make life possible!</p>
+    <ol id="startList"></ol>
+    <button id="go">▶ START</button>
+    <br><button class="alt" id="startQuiz">or jump straight to the review quiz 📝</button>
+    <br><a class="alt home" href="index.html">🏠 back to the home menu</a>
+    <p class="hint">about 10 min · 🔊 sound on · Space = play/pause · N/P = next/prev chapter · ←/→ = skip 5s · C = chapters · I = notes · Q = quiz</p>
+  </div>
+</div>
+
+<div id="quiz" role="dialog" aria-modal="true" aria-label="Review quiz">
+  <div class="qp">
+    <div class="qhead"><h2>📝 REVIEW QUIZ</h2><button class="tab on" id="tabD">Label the diagram</button><button class="tab" id="tabM">Practice questions</button><button class="tab" id="tabF">Practice FRQs</button><button id="qx" aria-label="Close quiz">✕</button></div>
+    <div class="qbody" id="qbody"></div>
+  </div>
+</div>
+
+<div id="err">Couldn't load the 3D engine (three.js). Check your internet connection and reload. 🌱</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+'use strict';
+if(!window.THREE){document.getElementById('err').style.display='grid';return;}
+
+/* ============================================================
+   SCRIPT & TIMING  (all times in seconds on the timeline)
+   ============================================================ */
+const TOTAL=614;
+const PARTS={1:['Part 1 · Chemistry review','#bfe9ff'],2:['Part 2 · Chemical bonds','#e3d4ff'],3:['Part 3 · Hydrogen bonds','#fff3a8'],4:['Part 4 · Properties of water','#bff0d8'],5:['Wrap-up','#ffd0e6']};
+const CHAPTERS=[
+  {t:0,  p:1,name:'Why chemistry?'},
+  {t:30, p:1,name:'Matter, elements & compounds'},
+  {t:56, p:1,name:'Essential & trace elements'},
+  {t:80, p:1,name:'Reading the periodic table'},
+  {t:108,p:1,name:'The Bohr model'},
+  {t:136,p:1,name:'Lewis dot models'},
+  {t:160,p:2,name:'Bonds & electronegativity'},
+  {t:186,p:2,name:'Covalent bonds'},
+  {t:210,p:2,name:'Nonpolar vs polar covalent'},
+  {t:238,p:2,name:'Ionic bonds'},
+  {t:266,p:3,name:'Hydrogen bonds'},
+  {t:294,p:3,name:"Water's hydrogen-bond network"},
+  {t:318,p:4,name:'Polarity'},
+  {t:340,p:4,name:'Cohesion & surface tension'},
+  {t:366,p:4,name:'Adhesion'},
+  {t:388,p:4,name:'Capillary action'},
+  {t:412,p:4,name:'High specific heat'},
+  {t:440,p:4,name:'Evaporative cooling'},
+  {t:464,p:4,name:'Floating ice'},
+  {t:490,p:4,name:'Water, the solvent'},
+  {t:514,p:4,name:'Like dissolves like'},
+  {t:536,p:4,name:'Dissolving ions'},
+  {t:562,p:5,name:'Putting it all together'},
+  {t:588,p:5,name:'Recap'}
+];
+const CAPS=[
+  [0.5,6,"Hiya, it's Pip! 🌱 Welcome to UNIT 1: the CHEMISTRY OF LIFE!"],
+  [6,12,"Every living thing is built from chemicals, and the most important one is right here: WATER! 💧"],
+  [12,18,"This is one water molecule: H₂O. One OXYGEN atom (red) bonded to two HYDROGEN atoms (white)."],
+  [18,24,"Why is water so special? To find out, we need a quick CHEMISTRY REVIEW first. 🧪"],
+  [24,30,"Atoms, then bonds, then water's amazing properties. Let's go! 🚀"],
+  [30.8,36,"MATTER is anything that takes up space and has mass. Rocks, metals, oils, gases, organisms: all matter!"],
+  [36,42,"An ELEMENT is a substance that can't be broken down into other substances by chemical reactions."],
+  [42,48,"92 elements occur in nature. You'll find them all on the PERIODIC TABLE."],
+  [48,56,"A COMPOUND is two or more different elements combined in a FIXED RATIO, like H₂O or NaCl (table salt). 🧂"],
+  [56.8,62,"Of the 92 natural elements, about 20–25% are ESSENTIAL: organisms need them to survive and reproduce."],
+  [62,68,"Just FOUR of them make up 96% of living matter: Carbon, Hydrogen, Oxygen and Nitrogen. CHON (or HONC)!"],
+  [68,74,"TRACE ELEMENTS are required too, but only in very small quantities."],
+  [74,80,"Like iron in your blood or iodine for your thyroid. Tiny amounts, big jobs! 💪"],
+  [80.8,86,"Each box on the periodic table tells you a lot. Let's zoom in on CARBON."],
+  [86,92,"The ATOMIC NUMBER is the number of PROTONS. Carbon has 6."],
+  [92,98,"The ATOMIC MASS is protons + neutrons, averaged over all isotopes. Carbon: about 12."],
+  [98,103,"Elements in the same COLUMN (group) have the same number of VALENCE ELECTRONS."],
+  [103,108,"Elements in the same ROW (period) have the same number of ELECTRON SHELLS."],
+  [108.8,114,"The BOHR MODEL shows electrons orbiting the nucleus of an atom. Meet LITHIUM! ⚛️"],
+  [114,120,"The nucleus holds PROTONS (red) and NEUTRONS (grey). ELECTRONS sit on SHELLS around it."],
+  [120,126,"Each shell is a different ENERGY LEVEL. 1st shell holds 2 e⁻, 2nd holds 8, 3rd holds 18."],
+  [126,131,"Lithium: 3 protons → 3 electrons. Period 2 → 2 shells. Group 1 → 1 valence electron."],
+  [131,136,"The outermost shell is the VALENCE SHELL. It decides how an atom bonds!"],
+  [136.8,142,"A LEWIS DOT MODEL is a simplified Bohr diagram. It doesn't show energy levels."],
+  [142,148,"It only shows VALENCE electrons, as dots around the element symbol. Lithium gets just one dot."],
+  [148,154,"Elements want to be STABLE, with a full valence shell. Atoms with incomplete valence shells can interact…"],
+  [154,160,"So how do they get stable? They form CHEMICAL BONDS! 🔗"],
+  [160.8,166,"A CHEMICAL BOND is an attraction between two atoms from SHARING or TRANSFERRING valence electrons."],
+  [166,172,"ELECTRONEGATIVITY is an atom's ability to attract electrons to itself. 🧲"],
+  [172,179,"It INCREASES as you go across a row → and DECREASES as you go down a column ↓."],
+  [179,186,"Fluorine is the strongest puller. Oxygen and nitrogen are strong too. Remember that for water!"],
+  [186.8,192,"COVALENT BONDS: two atoms SHARE electrons. They form molecules and compounds."],
+  [192,198,"SINGLE bond: 1 shared pair of electrons, like H–H."],
+  [198,204,"DOUBLE bond: 2 shared pairs, like O=O."],
+  [204,210,"TRIPLE bond: 3 shared pairs, like N≡N. More pairs, tighter hold!"],
+  [210.8,216,"NONPOLAR covalent: electrons are shared EQUALLY. O₂ is two identical atoms, a perfect tie. 🤝"],
+  [216,222,"POLAR covalent: electrons are NOT shared equally. Look at H₂O!"],
+  [222,229,"Oxygen is more electronegative, so it pulls the shared electrons closer to itself…"],
+  [229,238,"…giving oxygen a PARTIAL NEGATIVE charge (δ−) and each hydrogen a PARTIAL POSITIVE charge (δ+)."],
+  [238.8,244,"IONIC BONDS: one atom TRANSFERS electrons to another. Watch sodium and chlorine!"],
+  [244,250,"Sodium has 1 valence electron and gives it away. Chlorine has 7 and grabs it to fill its shell. ⚡"],
+  [250,256,"Now sodium is a CATION (positive ion, Na⁺) and chlorine is an ANION (negative ion, Cl⁻)."],
+  [256,261,"Opposite charges ATTRACT. That attraction between the cation and anion IS the ionic bond!"],
+  [261,266,"Ionic bonds form ionic compounds and SALTS, like NaCl and LiF. 🧂"],
+  [266.8,272,"Now for water's secret weapon: the HYDROGEN BOND! 💛"],
+  [272,278,"When H is bonded to an electronegative atom (usually O, N or F), electrons aren't shared equally…"],
+  [278,284,"…so the H gets a δ+ charge and is attracted to the δ− oxygen of ANOTHER polar molecule."],
+  [284,289,"A hydrogen bond is an INTERMOLECULAR bond: it forms BETWEEN molecules."],
+  [289,294,"Solid sticks = polar covalent bonds INSIDE a molecule. Dashed lines = hydrogen bonds BETWEEN molecules."],
+  [294.8,300,"Here's a crowd of water molecules. See all the dashed hydrogen bonds?"],
+  [300,306,"Hydrogen bonds make water more STRUCTURED than most liquids."],
+  [306,312,"But water molecules move a lot! Hydrogen bonds FORM, BREAK, and RE-FORM constantly."],
+  [312,318,"Almost every special property of water comes from these hydrogen bonds. Let's see them all!"],
+  [318.8,324,"Property #1: POLARITY. The unequal sharing of electrons makes water a POLAR molecule."],
+  [324,330,"The oxygen end is slightly negative; the hydrogen ends are slightly positive."],
+  [330,335,"Like a tiny magnet with two ends! 🧲"],
+  [335,340,"Polarity is WHY water can hydrogen bond… and that leads to everything next."],
+  [340.8,346,"COHESION: the attraction of molecules for other molecules of the SAME kind. Water sticks to water!"],
+  [346,352,"Hydrogen bonds hold H₂O molecules together and increase cohesive forces."],
+  [352,359,"Cohesion causes SURFACE TENSION: the surface resists an outside force. This bug can walk on it! 🐜"],
+  [359,366,"In plants, cohesion helps transport water and nutrients UP the xylem, against gravity. 🌿"],
+  [366.8,372,"ADHESION: the clinging of one molecule to a DIFFERENT kind of molecule."],
+  [372,378,"It's due to water's POLARITY. Water molecules stick to the xylem wall."],
+  [378,388,"In plants, adhesion lets water cling to the cell walls and resist the downward pull of gravity. ⬆️"],
+  [388.8,394,"CAPILLARY ACTION: the upward movement of water due to cohesion, adhesion, and surface tension."],
+  [394,400,"It happens when ADHESION is greater than COHESION. Water climbs the walls and pulls the rest along!"],
+  [400,406,"The narrower the tube, the higher the water climbs. 📏"],
+  [406,412,"In plants, capillary action is important for moving water and nutrients through the xylem."],
+  [412.8,418,"TEMPERATURE CONTROL! Water has a HIGH SPECIFIC HEAT: it resists changes in temperature. 🌡️"],
+  [418,424,"How? Hydrogen bonds! Heat must be ABSORBED to break them, and heat is RELEASED when they form."],
+  [424,430,"① It moderates air temperature: big lakes absorb heat in the day and release it at night. ☀️🌙"],
+  [430,435,"② It stabilizes ocean temperature, which benefits marine life. 🐟"],
+  [435,440,"③ Organisms (mostly water!) can resist changes in their own internal temperature."],
+  [440.8,446,"EVAPORATIVE COOLING: water has a high HEAT OF VAPORIZATION, for the same reason: hydrogen bonds."],
+  [446,452,"The molecules with the MOST kinetic energy leave as gas… so what's left behind is cooler!"],
+  [452,458,"That's why sweating cools me down! 💦 It also keeps leaves from getting too warm in the sun."],
+  [458,464,"It moderates Earth's climate and stabilizes the temperature of lakes and ponds."],
+  [464.8,470,"FLOATING ICE! As water solidifies it EXPANDS and becomes LESS DENSE. 🧊 Brrr!"],
+  [470,476,"When cooled, molecules move too slowly to break their hydrogen bonds…"],
+  [476,482,"…so they lock into an open CRYSTAL. Each molecule makes FOUR hydrogen bonds with its neighbors."],
+  [482,490,"Ice floats on top, so marine life can survive under floating ice sheets! 🐠"],
+  [490.8,496,"Water is a VERSATILE SOLVENT. Its polar molecules are attracted to ions and other polar molecules."],
+  [496,502,"A SOLUTION is a homogeneous mix of 2 or more substances."],
+  [502,508,"The SOLVENT is the dissolving agent (water!). The SOLUTE is the substance that gets dissolved."],
+  [508,514,"Sugar in water: sugar = solute, water = solvent, sugar water = solution. 🍬"],
+  [514.8,520,"\"LIKE DISSOLVES LIKE\": polar substances dissolve in polar water."],
+  [520,526,"Sugars and proteins contain lots of oxygen and hydrogen, so water can interact with them."],
+  [526,536,"Water forms HYDROGEN BONDS with the sugar, surrounds it, and dissolves it."],
+  [536.8,542,"Now an IONIC compound: salt! NaCl. 🧂"],
+  [542,548,"The partially NEGATIVE oxygen of water is attracted to the POSITIVE Na⁺."],
+  [548,554,"The partially POSITIVE hydrogens are attracted to the NEGATIVE Cl⁻."],
+  [554,562,"Water surrounds each ion and pulls the crystal apart: Na⁺ surrounded by oxygens, Cl⁻ surrounded by hydrogens!"],
+  [562.8,568,"Let's put it ALL together! It starts with POLARITY: the unequal sharing of electrons."],
+  [568,574,"Polarity lets water form HYDROGEN BONDS…"],
+  [574,581,"…which give cohesion, adhesion, capillary action, high specific heat, evaporative cooling, floating ice…"],
+  [581,588,"…and a versatile SOLVENT. That's why water is ESSENTIAL TO ALL LIFE! 💧"],
+  [588.8,594.5,"You did it! 🎉 Matter → elements → compounds, and Bohr & Lewis models show the electrons."],
+  [594.5,601,"Covalent, ionic, and hydrogen bonds. Water is POLAR, so it hydrogen bonds!"],
+  [601,612,"Now hit REVIEW QUIZ! Label the diagram, try practice questions, and tackle the practice FRQs. 📝"]
+];
+const ch=(c,txt,sub)=>`<span class="chip ${c}">${txt}${sub?`<i>${sub}</i>`:''}</span>`;
+const op=x=>`<span class="op">${x}</span>`;
+const bondTable=`<table class="cmp sum"><tr><td></td><th style="background:#6b7c93">Nonpolar covalent</th><th style="background:#d6336c">Polar covalent</th><th style="background:#8a4dff">Ionic</th><th style="background:#e0a000">Hydrogen</th></tr>
+<tr><td>Electrons</td><td>shared equally</td><td>shared unequally</td><td>transferred</td><td>none: attraction of δ+ H to δ− atom</td></tr>
+<tr><td>Between</td><td>atoms (same pull)</td><td>atoms (different pull)</td><td>cation + anion</td><td>molecules</td></tr>
+<tr><td>Example</td><td>O₂</td><td>H₂O</td><td>NaCl, LiF</td><td>water to water</td></tr></table>`;
+const propTable=`<table class="cmp sum"><tr><td></td><th style="background:#2f8fff">Property</th><th style="background:#2fa36b">Why it matters</th></tr>
+<tr><td>Cohesion</td><td>water sticks to water</td><td>surface tension; water pulled up xylem</td></tr>
+<tr><td>Adhesion</td><td>water sticks to other things</td><td>clings to xylem walls against gravity</td></tr>
+<tr><td>Capillary action</td><td>adhesion > cohesion → water climbs</td><td>transport in plants</td></tr>
+<tr><td>High specific heat</td><td>resists temperature change</td><td>stable climate, oceans, bodies</td></tr>
+<tr><td>Evaporative cooling</td><td>fast molecules leave as gas</td><td>sweating, cool leaves, stable lakes</td></tr>
+<tr><td>Floating ice</td><td>ice less dense than liquid</td><td>life survives under ice</td></tr>
+<tr><td>Solvent</td><td>dissolves ions & polar molecules</td><td>chemistry of life happens in water</td></tr></table>`;
+const INFO=[
+ `<h2>Why chemistry?</h2><div class="where">📍 Unit 1 · Topic 1.1</div><ul>
+  <li>All living things are made of <b>chemicals</b>.</li>
+  <li>Water (<b>H₂O</b>) = 1 oxygen atom + 2 hydrogen atoms.</li>
+  <li>To understand water's properties you need: atoms → bonds → polarity → hydrogen bonds.</li></ul>`,
+ `<h2>Matter, elements & compounds</h2><div class="where">📍 chemistry review</div><ul>
+  <li><b>Matter:</b> anything that takes up space and has mass (rocks, metals, oils, gases, organisms).</li>
+  <li><b>Element:</b> a substance that cannot be broken down into other substances by chemical reactions. <b>92</b> occur in nature (periodic table).</li>
+  <li><b>Compound:</b> two or more different elements combined in a <b>fixed ratio</b> (H₂O, NaCl).</li></ul>`,
+ `<h2>Essential & trace elements</h2><div class="where">📍 elements of life</div><ul>
+  <li><b>Essential elements:</b> of the 92 natural elements, <b>20–25%</b> are essential to survive and reproduce.</li>
+  <li><b>C, H, O, N</b> (CHON / HONC) make up <b>96%</b> of living matter.</li>
+  <li><b>Trace elements:</b> required by an organism in very small quantities.</li></ul>`,
+ `<h2>Reading the periodic table</h2><div class="where">📍 one box = one element</div><ul>
+  <li><b>Atomic number:</b> number of <b>protons</b>.</li>
+  <li><b>Element symbol</b> (C = carbon).</li>
+  <li><b>Atomic mass:</b> protons + neutrons, averaged over all isotopes.</li>
+  <li>Same <b>column</b> (group) → same number of <b>valence electrons</b>.</li>
+  <li>Same <b>row</b> (period) → same total number of <b>electron shells</b>.</li></ul>`,
+ `<h2>The Bohr model</h2><div class="where">📍 example: lithium</div><ul>
+  <li>Shows <b>electrons orbiting the nucleus</b> of an atom.</li>
+  <li>Electrons are placed on <b>shells</b>; each shell is a different <b>energy level</b>.</li>
+  <li>Shell capacity: 1st = <b>2 e⁻</b>, 2nd = <b>8 e⁻</b>, 3rd = <b>18 e⁻</b>.</li>
+  <li>Lithium: period 2 = 2 shells · group 1 = 1 valence e⁻ · 3 protons = 3 electrons.</li></ul>`,
+ `<h2>Lewis dot models</h2><div class="where">📍 simplified Bohr diagrams</div><ul>
+  <li>Do <b>not</b> show energy levels.</li>
+  <li>Only show electrons in the <b>valence shell</b> (outermost shell), as dots around the symbol.</li>
+  <li>Elements want to be <b>stable</b>: atoms with <b>incomplete valence shells</b> interact and <b>form chemical bonds</b>.</li></ul>`,
+ `<h2>Chemical bonds & electronegativity</h2><div class="where">📍 sharing or transferring e⁻</div><ul>
+  <li><b>Chemical bond:</b> an attraction between two atoms, resulting from the sharing or transferring of valence electrons.</li>
+  <li><b>Electronegativity:</b> an atom's ability to attract electrons to itself.</li>
+  <li>Increases <b>across a row →</b>; decreases <b>down a column ↓</b>.</li></ul>
+  <div class="term"><b>Big three:</b> O, N and F are very electronegative.</div>`,
+ `<h2>Covalent bonds</h2><div class="where">📍 sharing electrons</div><ul>
+  <li>Sharing of electrons by two atoms; forms <b>molecules and compounds</b>.</li>
+  <li><b>Single</b> bond: 1 pair of shared e⁻ (H–H).</li>
+  <li><b>Double</b> bond: 2 pairs of shared e⁻ (O=O).</li>
+  <li><b>Triple</b> bond: 3 pairs of shared e⁻ (N≡N).</li></ul>`,
+ `<h2>Nonpolar vs polar covalent</h2><div class="where">📍 equal or unequal sharing</div><ul>
+  <li><b>Nonpolar covalent:</b> electrons shared <b>equally</b> between two atoms (O₂).</li>
+  <li><b>Polar covalent:</b> electrons <b>not</b> shared equally (H₂O).</li>
+  <li>Unequal sharing gives <b>partial charges</b>: oxygen δ−, hydrogen δ+.</li></ul>`,
+ `<h2>Ionic bonds</h2><div class="where">📍 transferring electrons</div><ul>
+  <li><b>Ionic bond:</b> the attraction between oppositely charged atoms (<b>ions</b>).</li>
+  <li><b>Transfer</b> of electrons from one atom to another forms ions.</li>
+  <li><b>Cation:</b> positively charged ion (Na⁺). <b>Anion:</b> negatively charged ion (Cl⁻).</li>
+  <li>Forms ionic compounds and <b>salts</b>: NaCl, LiF.</li></ul>`,
+ `<h2>Hydrogen bonds</h2><div class="where">📍 between polar molecules</div><ul>
+  <li>The <b>partially positive hydrogen</b> in one polar covalent molecule is attracted to an <b>electronegative atom</b> in another polar molecule.</li>
+  <li><b>Intermolecular bond:</b> forms between molecules.</li>
+  <li>Why? H bonded to O, N or F shares electrons unequally (polar covalent) → H is δ+, the other atom is δ−.</li></ul>
+  <div class="quiz"><b>Diagram tip:</b> hydrogen bonds are drawn as <b>dashed lines</b>.</div>`,
+ `<h2>Water's hydrogen-bond network</h2><div class="where">📍 liquid water</div><ul>
+  <li>Hydrogen bonds between water make it <b>more structured</b> than most liquids.</li>
+  <li>Water molecules move a lot! Hydrogen bonds <b>form, break, and re-form</b> with great frequency.</li></ul>`,
+ `<h2>Polarity</h2><div class="where">📍 property of water</div><ul>
+  <li><b>Unequal sharing</b> of electrons makes water a <b>polar molecule</b>.</li>
+  <li>Oxygen end δ−; hydrogen ends δ+.</li>
+  <li>Polarity → hydrogen bonds → all the other properties.</li></ul>`,
+ `<h2>Cohesion</h2><div class="where">📍 water sticking to water</div><ul>
+  <li><b>Cohesion:</b> attraction of molecules for other molecules of the <b>same kind</b>.</li>
+  <li>Hydrogen bonds hold H₂O molecules together and increase cohesive forces.</li>
+  <li>Responsible for <b>surface tension</b> (the surface resists an external force).</li>
+  <li>Allows transport of water and nutrients <b>against gravity</b> in plants.</li></ul>`,
+ `<h2>Adhesion</h2><div class="where">📍 water sticking to other things</div><ul>
+  <li><b>Adhesion:</b> the clinging of one molecule to a <b>different</b> molecule.</li>
+  <li>Due to the <b>polarity</b> of H₂O.</li>
+  <li>In plants, water clings to the <b>cell walls</b> of the xylem to resist the downward pull of gravity.</li></ul>`,
+ `<h2>Capillary action</h2><div class="where">📍 xylem of a leaf</div><ul>
+  <li>The <b>upward movement</b> of water due to cohesion, adhesion, and surface tension.</li>
+  <li>Occurs when <b>adhesion is greater than cohesion</b>.</li>
+  <li>Important for transport of water and nutrients in plants.</li></ul>`,
+ `<h2>High specific heat</h2><div class="where">📍 temperature control</div><ul>
+  <li>H₂O <b>resists changes in temperature</b>.</li>
+  <li>Heat must be <b>absorbed to break</b> hydrogen bonds; heat is <b>released when they form</b>.</li>
+  <li>① Moderates air temperature (lakes absorb heat by day, release it at night).</li>
+  <li>② Stabilizes ocean temperature (benefits marine life).</li>
+  <li>③ Organisms resist changes in their internal temperature.</li></ul>`,
+ `<h2>Evaporative cooling</h2><div class="where">📍 heat of vaporization</div><ul>
+  <li>Water has a <b>high heat of vaporization</b> (same reason: hydrogen bonds).</li>
+  <li>The molecules with the <b>highest kinetic energy</b> leave as gas, cooling what remains.</li>
+  <li>Moderates Earth's climate, stabilizes lake and pond temperatures, prevents overheating (sweating!), keeps leaves cool.</li></ul>`,
+ `<h2>Floating ice</h2><div class="where">📍 solid water</div><ul>
+  <li>As water solidifies it <b>expands</b> and becomes <b>less dense</b>, due to hydrogen bonds.</li>
+  <li>When cooled, molecules move too slowly to break the bonds → a <b>crystalline structure</b>.</li>
+  <li>In ice, each water molecule makes <b>four</b> hydrogen bonds with its neighbors.</li>
+  <li>Lets marine life survive under floating ice sheets.</li></ul>`,
+ `<h2>Water, the solvent</h2><div class="where">📍 solutions</div><ul>
+  <li>Water is a <b>versatile solvent</b>: its polar molecules are attracted to ions and to polar molecules it can hydrogen bond with.</li>
+  <li><b>Solution:</b> homogeneous mix of 2+ substances.</li>
+  <li><b>Solvent:</b> dissolving agent. <b>Solute:</b> substance that is dissolved.</li></ul>`,
+ `<h2>Like dissolves like</h2><div class="where">📍 polar + polar</div><ul>
+  <li>Water can interact with <b>sugars or proteins</b> that contain many oxygens and hydrogens.</li>
+  <li>Water forms <b>hydrogen bonds</b> with the sugar or protein to dissolve it.</li></ul>`,
+ `<h2>Dissolving ions</h2><div class="where">📍 ionic compounds (NaCl)</div><ul>
+  <li>The <b>partially negative oxygen</b> in water interacts with a <b>positive</b> ion (Na⁺ surrounded by oxygens).</li>
+  <li>The <b>partially positive hydrogens</b> interact with a <b>negative</b> ion (Cl⁻ surrounded by hydrogens).</li>
+  <li>Water dissolves ions.</li></ul>
+  <div class="quiz"><b>Concept check:</b> KCl works the same way: K⁺ surrounded by water's O, Cl⁻ by water's H.</div>`,
+ `<h2>Putting it all together</h2><div class="where">📍 Topic 1.1</div>${propTable}`,
+ `<h2>Recap</h2><ul><li><b>Matter → elements → compounds</b>; CHON = 96% of living matter</li><li><b>Atomic # = protons</b>; groups share valence e⁻, periods share shells</li><li><b>Bonds:</b> covalent (nonpolar/polar), ionic, hydrogen</li><li><b>Water is polar</b> → hydrogen bonds → cohesion, adhesion, capillary action, high specific heat, evaporative cooling, floating ice, solvent</li></ul>
+  <div class="quiz"><b>Next:</b> press 📝 to label the diagram, try practice questions, and practice the FRQs!</div>`
+];
+const CARDS=[
+  {a:51.6,b:56,html:`<div class="pixhead">MATTER → ELEMENT → COMPOUND</div><div class="row">${ch('c-mat','Matter','space + mass')}${op('→')}${ch('c-ele','Element','can\'t be broken down')}${op('→')}${ch('c-cmp','Compound','2+ elements, fixed ratio')}</div>`},
+  {a:70.4,b:80,html:`<div class="pixhead">ELEMENTS OF LIFE</div><div class="oil"><div class="r"><big>ESSENTIAL</big>C, H, O, N = 96% of living matter</div><div class="o"><big>TRACE</big>needed in very small quantities</div></div>`},
+  {a:128.4,b:136,html:`<div class="pixhead">LITHIUM, BY THE NUMBERS</div><div class="row">${ch('c-ele','3 protons','= 3 electrons')}${ch('c-cmp','Period 2','= 2 shells')}${ch('c-cov','Group 1','= 1 valence e⁻')}</div>`},
+  {a:206.4,b:210,html:`<div class="pixhead">COVALENT BONDS</div><div class="row">${ch('c-npol','Single','1 shared pair · H–H')}${ch('c-cmp','Double','2 shared pairs · O=O')}${ch('c-ion','Triple','3 shared pairs · N≡N')}</div>`},
+  {a:232.4,b:238,html:`<div class="pixhead">SHARING ELECTRONS</div><div class="oil"><div class="r" style="background:#e8edf3;border-color:#6b7c93"><big>NONPOLAR</big>shared equally · O₂</div><div class="o" style="background:#ffe0ea;border-color:#d6336c"><big>POLAR</big>shared unequally · H₂O<br>O is δ−, H is δ+</div></div>`},
+  {a:261.4,b:266,html:`<div class="pixhead">FOUR KINDS OF BONDS</div>${bondTable}`},
+  {a:404.4,b:412,html:`<div class="pixhead">WATER ON THE MOVE IN PLANTS</div><div class="row">${ch('c-coh','Cohesion','water ↔ water')}${op('+')}${ch('c-adh','Adhesion','water ↔ wall')}${op('+')}${ch('c-sh','Surface tension')}${op('=')}${ch('c-cap','Capillary action','adhesion > cohesion')}</div>`},
+  {a:432.4,b:440,html:`<div class="pixhead">HIGH SPECIFIC HEAT: HYDROGEN BONDS</div><div class="oil"><div class="o"><big>BREAK</big>absorbs heat 🔥</div><div class="r"><big>FORM</big>releases heat ✨</div></div><div class="sub">① moderates air temp · ② stabilizes ocean temp · ③ organisms resist temp changes</div>`},
+  {a:506.4,b:514,html:`<div class="pixhead">SOLUTIONS</div><div class="row">${ch('c-sol','Solute','sugar (gets dissolved)')}${op('+')}${ch('c-coh','Solvent','water (dissolver)')}${op('=')}${ch('c-cov','Solution','homogeneous mix')}</div>`},
+  {a:555.4,b:562,html:`<div class="pixhead">WATER DISSOLVES IONS</div><div class="oil"><div class="o" style="background:#efe6ff;border-color:#9b6bff"><big>Na+</big>surrounded by water's δ− OXYGEN</div><div class="r"><big>Cl-</big>surrounded by water's δ+ HYDROGENS</div></div>`},
+  {a:582.4,b:588,html:`<div class="pixhead">WHY WATER IS ESSENTIAL TO LIFE</div>${propTable}`}
+];
+
+/* ============================================================
+   UTILS
+   ============================================================ */
+const clamp=(x,a,b)=>x<a?a:x>b?b:x;
+const lerp=(a,b,k)=>a+(b-a)*k;
+const seg=(t,a,b)=>clamp((t-a)/(b-a),0,1);
+const sm=k=>{k=clamp(k,0,1);return k*k*(3-2*k);};
+const easeOutBack=k=>{const c1=1.70158,c3=c1+1;return 1+c3*Math.pow(k-1,3)+c1*Math.pow(k-1,2);};
+const easeIn3=k=>k*k*k;
+const V3=(x,y,z)=>new THREE.Vector3(x,y,z);
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const RND=mulberry(7);
+const rr=(a,b)=>a+(b-a)*RND();
+function popScale(t,a,b,inD=0.22,outD=0.22){
+  if(t<a||t>b)return 0;
+  return Math.min(easeOutBack(seg(t,a,a+inD)),sm(1-seg(t,b-outD,b)));
+}
+function pathAt(keys,t,out){
+  if(t<=keys[0][0])return out.copy(keys[0][1]);
+  for(let i=1;i<keys.length;i++){
+    if(t<=keys[i][0]){const d=keys[i][0]-keys[i-1][0];const k=d<=0?1:sm((t-keys[i-1][0])/d);return out.copy(keys[i-1][1]).lerp(keys[i][1],k);}
+  }
+  return out.copy(keys[keys.length-1][1]);
+}
+function camKeysAt(keys,t){
+  let i=0;while(i<keys.length-1&&t>keys[i+1][0])i++;
+  const A=keys[i],B=keys[Math.min(i+1,keys.length-1)];
+  const k=B===A?0:sm((t-A[0])/(B[0]-A[0]));
+  return {pos:A[1].clone().lerp(B[1],k),look:A[2].clone().lerp(B[2],k)};
+}
+function updParts(parts,t){
+  for(const p of parts){
+    const sc=popScale(t,p.a,p.b,p.inD??0.22,p.outD??0.22);
+    if(sc<=0.001){p.obj.visible=false;continue;}
+    p.obj.visible=true;p.pos(t,p.obj.position);p.obj.scale.setScalar(sc*(p.base||1));
+    if(p.extra)p.extra(t,p.obj);
+  }
+}
+const flashOf=(hits,t,decay=5)=>{let f=0;for(const h of hits){const d=t-h;if(d>=0&&d<1.2)f+=Math.exp(-d*decay);}return Math.min(f,1.4);};
+const EVENTS=[];let EVMAP=null;const ev=(t,type)=>{const nt=EVMAP?EVMAP(t):t;if(nt!=null)EVENTS.push({t:nt,type});};
+
+/* ============================================================
+   RENDERER + SHARED ASSETS
+   ============================================================ */
+let renderer;
+try{renderer=new THREE.WebGLRenderer({antialias:true});}
+catch(e){document.getElementById('err').textContent='WebGL is not available in this browser 😢';document.getElementById('err').style.display='grid';return;}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.autoClear=false;
+document.getElementById('stage').appendChild(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(45,innerWidth/innerHeight,0.1,400);
+
+const gradTex=(()=>{
+  const tx=new THREE.DataTexture(new Uint8Array([95,95,95,255,175,175,175,255,255,255,255,255]),3,1,THREE.RGBAFormat);
+  tx.minFilter=tx.magFilter=THREE.NearestFilter;tx.generateMipmaps=false;tx.needsUpdate=true;return tx;
+})();
+const matCache={};
+function toon(color,opts){
+  if(!opts){if(!matCache[color])matCache[color]=new THREE.MeshToonMaterial({color,gradientMap:gradTex});return matCache[color];}
+  return new THREE.MeshToonMaterial(Object.assign({color,gradientMap:gradTex},opts));
+}
+const flashMat=c=>toon(c,{emissive:new THREE.Color(0,0,0)});
+const basic=(color,opts)=>new THREE.MeshBasicMaterial(Object.assign({color},opts||{}));
+const UP=V3(0,1,0);
+const G={
+  sphere:new THREE.SphereGeometry(1,20,14),box:new THREE.BoxGeometry(1,1,1),cyl:new THREE.CylinderGeometry(1,1,1,10),
+  hexP:new THREE.CylinderGeometry(0.22,0.22,0.1,6),pentP:new THREE.CylinderGeometry(0.19,0.19,0.1,5),
+  chlRing:new THREE.TorusGeometry(0.36,0.085,6,16),chlBump:new THREE.SphereGeometry(0.11,8,6),
+  hexRing:new THREE.TorusGeometry(0.26,0.06,6,6),ring34:new THREE.TorusGeometry(0.345,0.035,6,16)
+};
+const curve=pts=>new THREE.CatmullRomCurve3(pts.map(p=>V3(...p)));
+G.chlTail=new THREE.TubeGeometry(curve([[0.42,0,0],[0.65,-0.12,0.12],[0.85,-0.05,0.28],[1.05,-0.16,0.4],[1.25,-0.08,0.55]]),16,0.035,5);
+G.pqTail=new THREE.TubeGeometry(curve([[0.26,0,0],[0.5,0.12,0],[0.75,-0.04,0],[1.0,0.12,0],[1.25,-0.04,0],[1.5,0.1,0]]),20,0.04,5);
+G.carot=new THREE.TubeGeometry(curve([[-0.9,0,0],[-0.6,0.1,0],[-0.3,-0.02,0],[0,0.1,0],[0.3,-0.02,0],[0.6,0.1,0],[0.9,0,0]]),24,0.05,5);
+function addTo(p,o){p.add(o);return o;}
+function ball(r,color,mat){const m=new THREE.Mesh(G.sphere,mat||toon(color));m.scale.setScalar(r);return m;}
+function lobe(x,y,z,sx,sy,sz,color,mat){const m=new THREE.Mesh(G.sphere,mat||toon(color));m.position.set(x,y,z);m.scale.set(sx,sy,sz);return m;}
+function stick(a,b,r,color,mat){const d=b.clone().sub(a);const len=d.length();const m=new THREE.Mesh(G.cyl,mat||toon(color));m.scale.set(r,len,r);m.position.copy(a).addScaledVector(d,0.5);m.quaternion.setFromUnitVectors(UP,d.normalize());return m;}
+function capsuleGeo(r,len,segs=12){const pts=[];for(let i=0;i<=6;i++){const a=-Math.PI/2+i/6*Math.PI/2;pts.push(new THREE.Vector2(Math.cos(a)*r+1e-3,-len/2+Math.sin(a)*r));}for(let i=0;i<=6;i++){const a=i/6*Math.PI/2;pts.push(new THREE.Vector2(Math.cos(a)*r+1e-3,len/2+Math.sin(a)*r));}return new THREE.LatheGeometry(pts,segs);}
+
+const glowTex=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
+  const gr=g.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(0.3,'rgba(255,255,255,.65)');gr.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=gr;g.fillRect(0,0,128,128);return new THREE.CanvasTexture(c);})();
+function glow(color,size,opacity=0.8,over=false){
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color,transparent:true,opacity,depthWrite:false,depthTest:!over}));
+  s.scale.setScalar(size);if(over)s.renderOrder=8;return s;
+}
+function rrect(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
+const sprMats={};
+function textSprite(text,bg,fg='#fff',h=0.45){
+  const key=text+'|'+bg+'|'+fg;let mat=sprMats[key];
+  if(!mat){
+    const c=document.createElement('canvas'),g=c.getContext('2d');const font='900 54px Nunito, system-ui, sans-serif';
+    g.font=font;const w=Math.ceil(g.measureText(text).width)+46;c.width=w;c.height=84;g.font=font;
+    g.fillStyle=bg;rrect(g,4,4,w-8,76,38);g.fill();g.lineWidth=6;g.strokeStyle='rgba(0,0,0,.22)';g.stroke();
+    g.fillStyle=fg;g.textAlign='center';g.textBaseline='middle';g.fillText(text,w/2,45);
+    const tx=new THREE.CanvasTexture(c);tx.minFilter=THREE.LinearFilter;tx.generateMipmaps=false;
+    mat=new THREE.SpriteMaterial({map:tx,transparent:true,depthTest:false,depthWrite:false});mat.userData.aspect=w/84;sprMats[key]=mat;
+  }
+  const s=new THREE.Sprite(mat);s.scale.set(h*mat.userData.aspect,h,1);s.renderOrder=20;return s;
+}
+function withLabel(g,text,bg,fg,h=0.42,y=0.62){const s=textSprite(text,bg,fg,h);s.position.y=y;g.add(s);return s;}
+function gradBg(top,bottom){const c=document.createElement('canvas');c.width=4;c.height=256;const g=c.getContext('2d');
+  const gr=g.createLinearGradient(0,0,0,256);gr.addColorStop(0,top);gr.addColorStop(1,bottom);g.fillStyle=gr;g.fillRect(0,0,4,256);return new THREE.CanvasTexture(c);}
+function addLights(s,sky='#ffffff',ground='#88b088',hi=0.8,di=0.7){
+  s.add(new THREE.HemisphereLight(sky,ground,hi*0.6));
+  const d=new THREE.DirectionalLight('#ffffff',di*0.8);d.position.set(6,12,10);s.add(d);
+  s.add(new THREE.AmbientLight('#ffffff',0.12));
+}
+function voxels(cells,size,depth){
+  const by={};cells.forEach(c=>{(by[c.color]=by[c.color]||[]).push(c);});
+  const grp=new THREE.Group();const geo=new THREE.BoxGeometry(size,size,depth);const m4=new THREE.Matrix4();
+  for(const col in by){const arr=by[col];const im=new THREE.InstancedMesh(geo,toon(col),arr.length);
+    arr.forEach((c,i)=>{m4.makeTranslation(c.x*size,c.y*size,(c.z||0)*size);im.setMatrixAt(i,m4);});
+    im.instanceMatrix.needsUpdate=true;im.frustumCulled=false;grp.add(im);}
+  return grp;
+}
+function instanced(geo,mat,list){ // list of Matrix4
+  const im=new THREE.InstancedMesh(geo,mat,Math.max(1,list.length));list.forEach((m,i)=>im.setMatrixAt(i,m));im.count=list.length;im.instanceMatrix.needsUpdate=true;im.frustumCulled=false;return im;
+}
+const M4=(x,y,z,sx=1,sy=1,sz=1,rx=0,ry=0,rz=0)=>new THREE.Matrix4().compose(V3(x,y,z),new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz)),V3(sx,sy,sz));
+function addEyes(parent,pos,s=0.3,gap=0.45,list){
+  const g=new THREE.Group();g.position.copy(pos);g.userData.pupils=[];
+  for(const sx of[-1,1]){const w=ball(s,'#ffffff');w.position.set(sx*gap,0,0);g.add(w);
+    const p=ball(s*0.55,'#151515');p.position.set(sx*gap,0,s*0.62);p.userData.bx=sx*gap;g.add(p);g.userData.pupils.push(p);
+    const sp=ball(s*0.16,'#ffffff');sp.position.set(sx*gap-s*0.15,s*0.18,s*0.95);g.add(sp);}
+  parent.add(g);if(list)list.push(g);return g;
+}
+function cheeks(parent,pos,gap,s=0.17){[-1,1].forEach(sx=>{parent.add(lobe(pos.x+sx*gap,pos.y,pos.z,s,s*0.6,s*0.35,'#ff9ab8'));});}
+function animEyes(list,rt){
+  list.forEach((g,i)=>{const bl=((rt+i*0.83)%3.7)<0.12;g.scale.y=bl?0.12:1;
+    g.userData.pupils.forEach(p=>{p.position.x=p.userData.bx+Math.sin(rt*0.9+i)*0.06;});});
+}
+function helices(g,n,cx,cy,cz,w,col,h=1.9){for(let i=0;i<n;i++){const c=new THREE.Mesh(G.cyl,toon(col));c.scale.set(0.15,h,0.15);c.position.set(cx-w/2+w*(i+0.5)/n,cy+(i%2?0.07:-0.07),cz);c.rotation.z=i%2?0.13:-0.13;g.add(c);}}
+
+/* ---------- molecule & pigment models ---------- */
+function chlorophyll(col='#3fbf4a',own=false){
+  const g=new THREE.Group();const mat=own?flashMat(col):toon(col);
+  const ring=new THREE.Mesh(G.chlRing,mat);ring.rotation.x=Math.PI/2;g.add(ring);
+  for(let i=0;i<4;i++){const a=i*Math.PI/2+Math.PI/4;const b=new THREE.Mesh(G.chlBump,mat);b.position.set(Math.cos(a)*0.42,0,Math.sin(a)*0.42);g.add(b);}
+  g.add(new THREE.Mesh(G.chlBump,toon('#d6ff8a')));
+  g.add(new THREE.Mesh(G.chlTail,toon('#d8e06a')));
+  g.userData.mat=mat;return g;
+}
+function chlDisc(col='#2a9e45',s=1){const g=new THREE.Group();g.add(new THREE.Mesh(G.chlRing,toon(col)));const mg=ball(0.1,'#d6ff8a');g.add(mg);g.scale.setScalar(s);return g;}
+function carotenoid(){const g=new THREE.Group();g.add(new THREE.Mesh(G.carot,toon('#ff8a1f')));[-0.95,0.95].forEach(x=>{const r=new THREE.Mesh(G.hexRing,toon('#ff9f3a'));r.scale.setScalar(0.7);r.position.x=x;g.add(r);});return g;}
+function phosphate(){const g=new THREE.Group();g.add(ball(0.19,'#ff9f1c'));[[0,0.27,0],[0.22,-0.14,0.08],[-0.22,-0.14,0.08]].forEach(p=>{const o=ball(0.1,'#ff4d4d');o.position.set(...p);g.add(o);});return g;}
+function prism(geo,col,x,y){const m=new THREE.Mesh(geo,toon(col));m.rotation.x=Math.PI/2;m.position.set(x,y,0);return m;}
+function atpModel(nP){
+  const g=new THREE.Group();
+  g.add(prism(G.hexP,'#4f8cff',-1.15,0.06));g.add(prism(G.pentP,'#4f8cff',-0.8,0.06));
+  g.add(prism(G.pentP,'#e0b98a',-0.42,-0.12));
+  g.add(stick(V3(-0.66,0,0),V3(-0.52,-0.08,0),0.04,'#f0f0f0'));
+  let prev=V3(-0.24,-0.12,0);
+  for(let i=0;i<nP;i++){const x=0.04+i*0.46;const p=phosphate();p.position.set(x,-0.12,0);g.add(p);g.add(stick(prev,V3(x-0.18,-0.12,0),0.04,'#f0f0f0'));prev=V3(x+0.18,-0.12,0);}
+  return g;
+}
+function nadpModel(){
+  const g=new THREE.Group();
+  g.add(prism(G.hexP,'#b07bff',-1.25,0.08));g.add(prism(G.pentP,'#e0b98a',-0.82,-0.05));
+  const p1=phosphate();p1.position.set(-0.38,-0.1,0);g.add(p1);const p2=phosphate();p2.position.set(0.06,-0.1,0);g.add(p2);
+  g.add(prism(G.pentP,'#e0b98a',0.5,-0.05));g.add(prism(G.hexP,'#4f8cff',0.9,0.08));g.add(prism(G.pentP,'#4f8cff',1.24,0.08));
+  const p3=phosphate();p3.position.set(0.5,-0.5,0);p3.scale.setScalar(0.8);g.add(p3);
+  [[-1.05,0,-0.95,-0.05],[-0.68,-0.06,-0.55,-0.1],[-0.2,-0.1,-0.12,-0.1],[0.24,-0.1,0.33,-0.06],[0.66,-0.03,0.72,0.05]].forEach(([a,b,c,d])=>g.add(stick(V3(a,b,0),V3(c,d,0),0.04,'#f0f0f0')));
+  const H=ball(0.12,'#ffffff');H.position.set(-1.25,0.42,0.05);g.add(H);g.userData.H=H;
+  return g;
+}
+function pqModel(){const g=new THREE.Group();g.add(new THREE.Mesh(G.hexRing,toon('#ffb21f')));[0.38,-0.38].forEach(y=>{const o=ball(0.09,'#ff4d4d');o.position.y=y;g.add(o);});g.add(new THREE.Mesh(G.pqTail,toon('#e8c35a')));return g;}
+function pcModel(){const g=new THREE.Group();const b=new THREE.Mesh(G.cyl,toon('#4f8cff'));b.scale.set(0.34,0.5,0.34);g.add(b);
+  [0.12,-0.12].forEach(y=>{const r=new THREE.Mesh(G.ring34,toon('#8fb8ff'));r.position.y=y;r.rotation.x=Math.PI/2;g.add(r);});
+  const cu=ball(0.1,'#7ff4ff',basic('#7ff4ff'));cu.position.set(0,0.32,0.18);g.add(cu);const gl=glow('#7ff4ff',0.7,0.8);gl.position.copy(cu.position);g.add(gl);return g;}
+function waterModel(){const g=new THREE.Group();g.add(ball(0.32,'#ff4d4d'));[-1,1].forEach(sx=>{const p=V3(sx*0.42,0.3,0.05);const h=ball(0.18,'#ffffff');h.position.copy(p);g.add(h);g.add(stick(V3(0,0,0),p,0.05,'#f0f0f0'));});return g;}
+function o2Model(){const g=new THREE.Group();[-1,1].forEach(sx=>{const o=ball(0.28,'#ff4d4d');o.position.x=sx*0.36;g.add(o);});[0.08,-0.08].forEach(y=>g.add(stick(V3(-0.2,y,0),V3(0.2,y,0),0.035,'#f0f0f0')));return g;}
+function co2Model(){const g=new THREE.Group();g.add(ball(0.28,'#3b3b4f'));[-1,1].forEach(sx=>{const o=ball(0.25,'#ff4d4d');o.position.x=sx*0.62;g.add(o);[0.07,-0.07].forEach(y=>g.add(stick(V3(sx*0.2,y,0),V3(sx*0.45,y,0),0.03,'#f0f0f0')));});return g;}
+function hplusModel(label){const g=new THREE.Group();g.add(ball(0.26,'#ff5fa2'));const a=new THREE.Mesh(G.box,basic('#ffffff'));a.scale.set(0.24,0.06,0.04);a.position.z=0.27;g.add(a);const b=a.clone();b.scale.set(0.06,0.24,0.04);g.add(b);if(label)withLabel(g,'H⁺','#ff4f9a','#fff',0.32,0.46);return g;}
+function electronModel(label=true){const g=new THREE.Group();g.add(ball(0.19,'#30e6ff',basic('#30e6ff')));const gl=glow('#5ff3ff',1.1,0.85);g.add(gl);g.userData.glow=gl;
+  const sp=ball(0.06,'#ffffff',basic('#ffffff'));g.add(sp);g.userData.spark=sp;if(label)withLabel(g,'e⁻','#7ff4ff','#003a46',0.38,0.48);return g;}
+/* sugar backbones for the Calvin cycle */
+function carbonChain(n,o={}){
+  const g=new THREE.Group();const sp=0.46,x0=-(n-1)*sp/2;const pts=[];
+  for(let i=0;i<n;i++)pts.push(V3(x0+i*sp,i%2?0.12:-0.12,0));
+  pts.forEach((p,i)=>{addTo(g,ball(0.21,null,toon(o.cCol||'#4a4a5a'))).position.copy(p);if(i>0)g.add(stick(pts[i-1],p,0.05,'#eeeeee'));
+    const end=(i===0||i===n-1);
+    if(!end||(i===0&&!o.pStart&&!o.carboxyl)||(i===n-1&&!o.pEnd)){const dir=i%2?1:-1;const op=p.clone().add(V3(0,dir*0.38,0.06));addTo(g,ball(0.12,'#ff4d4d')).position.copy(op);g.add(stick(p,op,0.035,'#eeeeee'));
+      if(!(i===0&&o.aldehyde)){const hp=op.clone().add(V3(0.16,dir*0.12,0.04));addTo(g,ball(0.07,'#ffffff')).position.copy(hp);}}
+  });
+  if(o.carboxyl){const p=pts[0];[V3(-0.32,0.26,0.05),V3(-0.32,-0.26,0.05)].forEach(d=>{const q=p.clone().add(d);addTo(g,ball(0.12,'#ff4d4d')).position.copy(q);g.add(stick(p,q,0.035,'#eeeeee'));});}
+  const addP=(p,dx)=>{const ph=phosphate();ph.scale.setScalar(0.85);ph.position.copy(p).add(V3(dx,0,0));g.add(ph);g.add(stick(p,ph.position.clone().add(V3(-dx*0.45,0,0)),0.04,'#eeeeee'));};
+  if(o.pStart)addP(pts[0],-0.52);
+  if(o.pEnd)addP(pts[n-1],0.52);
+  return g;
+}
+function glucoseModel(){
+  const g=new THREE.Group();const pts=[];
+  for(let i=0;i<6;i++){const a=Math.PI/2+i*Math.PI/3;pts.push(V3(Math.cos(a)*0.8,Math.sin(a)*0.8,0));}
+  pts.forEach((p,i)=>{addTo(g,ball(i===0?0.22:0.24,i===0?'#ff4d4d':'#4a4a5a')).position.copy(p);g.add(stick(p,pts[(i+1)%6],0.06,'#f2f2f2'));
+    if(i>0&&i<5){const d=p.clone().normalize().multiplyScalar(0.42).add(V3(0,0,i%2?0.25:-0.25));const op=p.clone().add(d);addTo(g,ball(0.13,'#ff4d4d')).position.copy(op);g.add(stick(p,op,0.035,'#eeeeee'));addTo(g,ball(0.07,'#ffffff')).position.copy(op.clone().add(d.clone().multiplyScalar(0.35)));}});
+  const c6=pts[5].clone().add(V3(-0.35,0.5,0.1));addTo(g,ball(0.22,'#4a4a5a')).position.copy(c6);g.add(stick(pts[5],c6,0.05,'#eeeeee'));
+  const o6=c6.clone().add(V3(-0.1,0.42,0));addTo(g,ball(0.13,'#ff4d4d')).position.copy(o6);g.add(stick(c6,o6,0.035,'#eeeeee'));
+  return g;
+}
+function hexSprite(){
+  const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
+  g.beginPath();for(let i=0;i<6;i++){const a=Math.PI/6+i*Math.PI/3;g.lineTo(64+48*Math.cos(a),64+48*Math.sin(a));}g.closePath();
+  g.fillStyle='#ffc93c';g.fill();g.lineWidth=10;g.strokeStyle='#e07b00';g.stroke();
+  g.fillStyle='#7a3d00';g.font='900 30px Nunito, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('C₆',64,66);
+  const tx=new THREE.CanvasTexture(c);return new THREE.SpriteMaterial({map:tx,transparent:true,depthWrite:false,depthTest:false});
+}
+
+/* leaf pixel silhouette (15 cols x 17 rows, tip on top) */
+const LEAF_W=[0,1,2,3,4,5,6,6,7,7,7,7,6,6,5,4,2];
+const leafFilled=(r,c)=>r>=0&&r<LEAF_W.length&&Math.abs(c-7)<=LEAF_W[r];
+function leafCells(face){
+  const cells=[];
+  for(let r=0;r<17;r++)for(let c=0;c<15;c++){
+    if(!leafFilled(r,c))continue;
+    const edge=!leafFilled(r-1,c)||!leafFilled(r+1,c)||!leafFilled(r,c-1)||!leafFilled(r,c+1);
+    const d=Math.abs(c-7);let col='#4cc94c';
+    if(edge)col='#1d6b2c';
+    else if(c===7&&(!face||r<=6||r>=13))col='#2f9a3d';
+    else if(!face&&d>0&&d<LEAF_W[r]&&(r+d)%4===1&&r>2&&r<15)col='#3fb544';
+    else if(c<7&&c-(7-LEAF_W[r])<=2&&r<=9)col='#8be86a';
+    else if(c>7&&(7+LEAF_W[r])-c<=2&&r>=7)col='#3db440';
+    else if(face&&r>=13)col='#43be45';
+    cells.push({x:c-7,y:8-r,color:col});
+  }
+  return cells;
+}
+
+function voxelTree(s,x,z,gY,h,R,c1,c2){
+  const g=new THREE.Group();g.position.set(x,gY(x,z),z);
+  const tm=[];for(let y=0;y<h;y++)tm.push(M4(0,y*0.9+0.45,0,0.9,0.9,0.9));g.add(instanced(G.box,toon('#8a5a2b'),tm));
+  const a=[],b=[];for(let i=-R;i<=R;i++)for(let j=-R;j<=R;j++)for(let k=-R;k<=R;k++){if(i*i+j*j+k*k>R*R+0.5)continue;(j>0&&(i+k)%2===0?a:b).push(M4(i*0.9,h*0.9+R*0.7+j*0.9,k*0.9,0.9,0.9,0.9));}
+  g.add(instanced(G.box,toon(c1),a));g.add(instanced(G.box,toon(c2),b));s.add(g);return g;
+}
+/* ============================================================
+   NEW-SCENE HELPERS (new scenes run on their own local clock)
+   ============================================================ */
+const K=(t,p,l)=>[t,V3(...p),V3(...l)];
+function setCam(keys,t){const c=camKeysAt(keys,t);camera.position.copy(c.pos);camera.lookAt(c.look);}
+function particle(col,size=1.2,core='#ffffff'){const g=new THREE.Group();const gl=glow(col,size,0.92);g.add(gl);g.add(ball(size*0.13,null,basic(core)));g.userData.gl=gl;return g;}
+function arcLerp(a,b,k,h,o,hz=0){o.copy(a).lerp(b,k);const s=Math.sin(Math.PI*k);o.y+=s*h;o.z+=s*hz;return o;}
+function plusSign(col){const g=new THREE.Group();const a=new THREE.Mesh(G.box,toon(col));a.scale.set(0.9,0.22,0.22);g.add(a);const b=a.clone();b.scale.set(0.22,0.9,0.22);g.add(b);return g;}
+function arrow3(a,b,r,col,head=2.6){const g=new THREE.Group();const d=b.clone().sub(a);const L=d.length();const dir=d.clone().normalize();const sEnd=a.clone().addScaledVector(dir,L-r*head);g.add(stick(a,sEnd,r,col));const c=new THREE.Mesh(new THREE.ConeGeometry(r*2.3,r*head*1.4,14),toon(col));c.position.copy(sEnd).addScaledVector(dir,r*head*0.6);c.quaternion.setFromUnitVectors(UP,dir);g.add(c);return g;}
+function heatSquiggle(col='#ff7a2a'){const pts=[];for(let i=0;i<=12;i++)pts.push(V3(Math.sin(i*0.9)*0.18,i*0.12,0));const m=new THREE.Mesh(new THREE.TubeGeometry(curve(pts.map(p=>[p.x,p.y,p.z])),24,0.05,5),basic(col,{transparent:true,opacity:0.9}));return m;}
+function makeRubisco(eyesL){const rub=new THREE.Group();
+  for(let L=0;L<2;L++)for(let i=0;i<4;i++){const a=i/4*Math.PI*2+Math.PI/4+L*Math.PI/4;rub.add(lobe(Math.cos(a)*0.95,L?0.5:-0.5,Math.sin(a)*0.95,0.78,0.62,0.78,(i+L)%2?'#31c48d':'#3dd29b'));}
+  for(let L=0;L<2;L++)for(let i=0;i<4;i++){const a=i/4*Math.PI*2;rub.add(lobe(Math.cos(a)*0.55,L?1.15:-1.15,Math.sin(a)*0.55,0.36,0.3,0.36,'#8ff0c8'));}
+  addEyes(rub,V3(0,0.42,1.62),0.27,0.44,eyesL);cheeks(rub,V3(0,0.05,1.6),0.78);
+  const mouth=ball(1,'#5a1830');mouth.scale.set(0.45,0.1,0.2);mouth.position.set(0,-0.38,1.62);rub.add(mouth);rub.userData.mouth=mouth;return rub;}
+function miniWheel(r,col='#b350f0'){const g=new THREE.Group();g.add(new THREE.Mesh(new THREE.TorusGeometry(r,r*0.16,8,40),toon(col)));const ar=[];for(let i=0;i<3;i++){const c=new THREE.Mesh(new THREE.ConeGeometry(r*0.3,r*0.5,10),toon('#7a1fc0'));g.add(c);ar.push(c);}g.userData.ar=ar;g.userData.r=r;return g;}
+function spinWheel(w,ang){w.userData.ar.forEach((c,i)=>{const a=ang+i/3*Math.PI*2;c.position.set(Math.cos(a)*w.userData.r,Math.sin(a)*w.userData.r,0);c.rotation.z=a+Math.PI;});}
+const SUGAR_MAT=hexSprite();
+function sugarSprite(s=0.9){const sp=new THREE.Sprite(SUGAR_MAT);sp.scale.setScalar(s);return sp;}
+/* ============================================================
+   RESPIRATION MODELS
+   ============================================================ */
+function nadModel(){
+  const g=new THREE.Group();
+  g.add(prism(G.hexP,'#b07bff',-1.05,0.08));g.add(prism(G.pentP,'#e0b98a',-0.62,-0.05));
+  const p1=phosphate();p1.position.set(-0.18,-0.1,0);g.add(p1);const p2=phosphate();p2.position.set(0.26,-0.1,0);g.add(p2);
+  g.add(prism(G.pentP,'#e0b98a',0.7,-0.05));g.add(prism(G.hexP,'#4f8cff',1.1,0.08));g.add(prism(G.pentP,'#4f8cff',1.44,0.08));
+  [[-0.85,0,-0.75,-0.05],[-0.48,-0.06,-0.35,-0.1],[0,-0.1,0.08,-0.1],[0.44,-0.1,0.53,-0.06],[0.86,-0.03,0.92,0.05]].forEach(([a,b,c,d])=>g.add(stick(V3(a,b,0),V3(c,d,0),0.04,'#f0f0f0')));
+  const H=ball(0.12,'#ffffff');H.position.set(-1.05,0.42,0.05);g.add(H);g.userData.H=H;
+  return g;
+}
+function fadModel(){
+  const g=new THREE.Group();[-0.42,0,0.42].forEach((x,i)=>g.add(prism(G.hexP,i===1?'#ffd23f':'#ffbf1f',x-0.6,0.1)));
+  g.add(stick(V3(-0.3,-0.1,0),V3(0.3,-0.3,0),0.05,'#f0f0f0'));
+  const p=phosphate();p.position.set(0.5,-0.35,0);g.add(p);const p2=phosphate();p2.position.set(0.95,-0.35,0);g.add(p2);
+  g.add(prism(G.pentP,'#e0b98a',1.4,-0.2));g.add(prism(G.hexP,'#4f8cff',1.8,-0.05));
+  const H=ball(0.12,'#ffffff');H.position.set(-0.6,0.5,0.05);g.add(H);g.userData.H=H;return g;
+}
+/* electron carrier with an oxidized + reduced label; g.userData.set(true) = loaded */
+function carrier(kind){
+  const fad=kind==='fad';const g=fad?fadModel():nadModel();
+  const nm=fad?['FAD','FADH₂','#f29bb8','#d6336c']:['NAD⁺','NADH','#a996d6','#6a2cff'];
+  const gl=glow(fad?'#ff9ac0':'#c9a6ff',2.4,0.75);gl.position.z=-0.3;g.add(gl);
+  const l1=withLabel(g,nm[0],nm[2],'#fff',0.42,0.8),l2=withLabel(g,nm[1],nm[3],'#fff',0.46,0.8);
+  g.userData.set=on=>{l1.visible=!on;l2.visible=on;gl.visible=on;g.userData.H.visible=on;};
+  g.userData.set(false);return g;
+}
+function coaModel(){
+  const g=new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(curve([[0,0,0],[0.4,0.15,0],[0.8,-0.05,0],[1.2,0.15,0],[1.6,-0.05,0],[2.0,0.12,0]]),20,0.09,6),toon('#9b6bff')));
+  addTo(g,ball(0.16,'#ffd23f'));
+  [0.8,1.6].forEach(x=>{const p=phosphate();p.scale.setScalar(0.6);p.position.set(x,-0.3,0);g.add(p);});
+  g.add(prism(G.hexP,'#4f8cff',2.2,0.12));
+  withLabel(g,'CoA','#9b6bff','#fff',0.36,0.55).position.x=1;return g;
+}
+function ionModel(ccol,n){
+  const g=new THREE.Group();g.add(ball(0.32,ccol));
+  const dirs=n===4?[[1,1,1],[-1,-1,1],[-1,1,-1],[1,-1,-1]]:[[1,0,0.2],[-0.5,0.866,0.2],[-0.5,-0.866,0.2]];
+  dirs.forEach(d=>{const v=V3(...d).normalize().multiplyScalar(0.55);addTo(g,ball(0.22,'#ff4d4d')).position.copy(v);g.add(stick(V3(0,0,0),v,0.05,'#f0f0f0'));});return g;
+}
+function atpLabeled(nP){const g=atpModel(nP);if(nP===3){const gl=glow('#ffd23f',2.4,0.75);gl.position.z=-0.3;g.add(gl);}withLabel(g,nP===3?'ATP':'ADP',nP===3?'#ffb703':'#6b8cc9',nP===3?'#3a1d00':'#fff',0.46,0.7);return g;}
+function hAtom(){const g=new THREE.Group();g.add(ball(0.22,'#ffffff'));const e=new THREE.Group();e.add(glow('#5ff3ff',0.9,0.95));e.add(ball(0.08,null,basic('#30e6ff')));g.add(e);g.userData.e=e;return g;}
+function eGlow(s=1){const g=new THREE.Group();g.add(glow('#5ff3ff',1.0*s,0.95));g.add(ball(0.1*s,null,basic('#30e6ff')));return g;}
+
+/* ---------- mitochondrion cutaway ---------- */
+function stadiumShape(h,r){const s=new THREE.Shape();s.moveTo(-h,-r);s.lineTo(h,-r);s.absarc(h,0,r,-Math.PI/2,Math.PI/2,false);s.lineTo(-h,r);s.absarc(-h,0,r,Math.PI/2,Math.PI*1.5,false);return s;}
+function stadiumCurve(h,r,z=0){const p=[];const n=20,m=8;
+  for(let i=0;i<m;i++)p.push(V3(-h+2*h*i/m,-r,z));
+  for(let i=0;i<n;i++){const a=-Math.PI/2+i/n*Math.PI;p.push(V3(h+Math.cos(a)*r,Math.sin(a)*r,z));}
+  for(let i=0;i<m;i++)p.push(V3(h-2*h*i/m,r,z));
+  for(let i=0;i<n;i++){const a=Math.PI/2+i/n*Math.PI;p.push(V3(-h+Math.cos(a)*r,Math.sin(a)*r,z));}
+  return new THREE.CatmullRomCurve3(p,true);}
+function halfCaps(r,len,back,mat){
+  const pts=[];for(let i=0;i<=8;i++){const a=-Math.PI/2+i/8*Math.PI/2;pts.push(new THREE.Vector2(Math.cos(a)*r+1e-3,-len/2+Math.sin(a)*r));}
+  for(let i=0;i<=8;i++){const a=i/8*Math.PI/2;pts.push(new THREE.Vector2(Math.cos(a)*r+1e-3,len/2+Math.sin(a)*r));}
+  const m=new THREE.Mesh(new THREE.LatheGeometry(pts,28,back?Math.PI/2:-Math.PI/2,Math.PI),mat);m.rotation.z=-Math.PI/2;return m;}
+function mitoModel(o={}){
+  const L=o.L||10,R=o.R||3.2,R2=R-0.48,h=L/2,n=o.cristae||7;
+  const g=new THREE.Group();const U={};
+  g.add(halfCaps(R,L,true,toon('#f2a65a',{side:THREE.DoubleSide})));
+  if(!o.open){const front=halfCaps(R,L,false,toon('#f6b26b',{side:THREE.DoubleSide}));g.add(front);U.front=front;}
+  g.add(halfCaps(R2+0.1,L,true,toon('#ffc94d',{side:THREE.DoubleSide})));
+  g.add(halfCaps(R2-0.02,L,true,toon('#2fa6d6',{side:THREE.DoubleSide})));
+  const shp=stadiumShape(h,R-0.03);shp.holes.push(stadiumShape(h,R2+0.08));
+  const ring=new THREE.Mesh(new THREE.ShapeGeometry(shp,24),toon('#b8323a',{side:THREE.DoubleSide}));ring.position.z=0.01;g.add(ring);
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(stadiumCurve(h,R-0.05),180,0.13,6,true),toon('#ff6a2a')));
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(stadiumCurve(h,R2+0.06),180,0.1,6,true),toon('#ffc94d')));
+  const xs=[];for(let i=0;i<n;i++)xs.push(-h-0.4+(2*h+0.8)*i/(n-1));
+  const D=1.25,hc=0.62*2*R2;U.lolli=[];U.crista=[];
+  xs.forEach((x,i)=>{const top=i%2===0,sg=top?1:-1;const yc=sg*(R2-hc/2);
+    const c=new THREE.Mesh(G.box,toon('#ffc94d'));c.scale.set(0.44,hc,D);c.position.set(x,yc,-D/2);g.add(c);
+    g.add(lobe(x,sg*(R2-hc),-D/2,0.22,0.22,D/2,'#ffc94d'));
+    const st=new THREE.Mesh(G.box,toon('#b8323a'));st.scale.set(0.16,hc-0.32,0.02);st.position.set(x,yc+sg*0.16,0.012);g.add(st);
+    U.crista.push(V3(x,yc,0.1));
+    for(let k=0;k<3;k++){const y=sg*(R2-0.55-k*0.85);[-1,1].forEach(sx=>{const a=V3(x+sx*0.22,y,-0.25),b=V3(x+sx*0.55,y,-0.25);g.add(stick(a,b,0.04,'#7aa0c8'));const hd=ball(0.12,'#ffd23f');hd.position.copy(b);g.add(hd);U.lolli.push(b);});}
+  });
+  U.dna=[];[[-3.4,0.2],[1.0,-0.3],[3.6,0.4]].forEach(([x,y])=>{const t=new THREE.Mesh(new THREE.TorusGeometry(0.34,0.05,6,20),toon('#9b6bff'));t.position.set(x,y,-0.9);t.rotation.set(0.4,0.3,0);g.add(t);U.dna.push(V3(x,y,-0.9));});
+  U.ribo=[];for(let i=0;i<14;i++){const p=V3(rr(-h,h),rr(-1.2,1.2),rr(-1.6,-0.4));const b=ball(0.09,'#4a3a7a');b.position.copy(p);g.add(b);if(i<2)U.ribo.push(p);}
+  [[-1.9,0.5],[2.4,-0.6],[-4.6,-0.3]].forEach(([x,y])=>{const b=ball(0.2,'#ff5a3a');b.position.set(x,y,-0.7);g.add(b);});
+  return {g,U,L,R,R2,h,xs};
+}
+/* phospholipid bilayer slab (heads as instanced spheres) with gaps for proteins */
+function bilayer(yC,x0,x1,z0,z1,skip,cols){
+  const g=new THREE.Group();const pts=[];
+  for(let x=x0;x<=x1+0.01;x+=0.75)for(let z=z0;z<=z1+0.01;z+=0.75){if(z>-2.2&&skip.some(([a,b])=>x>a&&x<b))continue;pts.push([x,z]);}
+  const geo=new THREE.SphereGeometry(0.34,8,6);const top=[[],[]],bot=[[],[]];
+  pts.forEach(([x,z])=>{const k=(Math.round(x/0.75)+Math.round(z/0.75))%5===0?1:0;top[k].push(M4(x,yC+0.95,z));bot[k].push(M4(x,yC-0.95,z));});
+  g.add(instanced(geo,toon(cols[0]),top[0]));g.add(instanced(geo,toon(cols[1]),top[1]));g.add(instanced(geo,toon(cols[0]),bot[0]));g.add(instanced(geo,toon(cols[1]),bot[1]));
+  const coreMat=toon(cols[2]);
+  const back=new THREE.Mesh(G.box,coreMat);back.scale.set(x1-x0+0.8,1.5,(-2.0)-(z0-0.2));back.position.set((x0+x1)/2,yC,((z0-0.2)+(-2.0))/2);g.add(back);
+  const segs=[];let cur=x0-0.4;[...skip].sort((a,b)=>a[0]-b[0]).forEach(([a,b])=>{if(a>cur)segs.push([cur,a]);cur=b;});segs.push([cur,x1+0.4]);
+  segs.forEach(([a,b])=>{const f=new THREE.Mesh(G.box,coreMat);f.scale.set(b-a,1.5,z1+2.1);f.position.set((a+b)/2,yC,(z1-1.9)/2);g.add(f);});
+  return g;
+}
+function arcTubeIn(s,a,b,ctrlY,col){const c=new THREE.QuadraticBezierCurve3(a,V3((a.x+b.x)/2,ctrlY,0),b);const segs=80,rad=8;const geo=new THREE.TubeGeometry(c,segs,0.13,rad,false);const m=new THREE.Mesh(geo,basic(col));s.add(m);
+  const cone=new THREE.Mesh(new THREE.ConeGeometry(0.42,0.9,14),basic(col));const tan=c.getTangent(1);cone.position.copy(b).addScaledVector(tan,0.2);cone.quaternion.setFromUnitVectors(UP,tan);s.add(cone);return {m,cone,segs,rad};}
+const drawArc=(A,k)=>{A.m.visible=k>0.001;A.m.geometry.setDrawRange(0,Math.floor(A.segs*k)*A.rad*6);A.cone.visible=k>0.98;};
+function labFloor(s,col='#e6dcff',line='#cfc2f5'){
+  const fl=new THREE.Mesh(new THREE.CylinderGeometry(40,40,0.6,72),toon(col));fl.position.y=-6.3;s.add(fl);
+  const gl=[];for(let i=-33;i<=33;i+=3){gl.push(M4(i,-5.98,0,0.06,0.02,66));gl.push(M4(0,-5.98,i,66,0.02,0.06));}s.add(instanced(G.box,toon(line),gl));
+}
+function sparkle(col='#ffe14d',lab='⚡ ATP'){const g=new THREE.Group();g.add(glow(col,1.3,0.85));if(lab)withLabel(g,lab,'#ffb703','#3a2400',0.34,0);return g;}
+
+/* ============================================================
+   CELL COMMUNICATION MODELS
+   ============================================================ */
+const CELLCOLS=['#ff9ec4','#ffb3a7','#ffcf8a','#9fd8ff','#b9a6ff','#9fe8c0'];
+const LIP=['#b56be0','#9d55cc','#fbeecd'];
+function cellBlob(col,r,eyesL){
+  const g=new THREE.Group();const mat=flashMat(col);const b=new THREE.Mesh(G.sphere,mat);b.scale.set(r,r*0.88,r*0.82);g.add(b);
+  if(eyesL){addEyes(g,V3(0,r*0.18,r*0.74),r*0.15,r*0.27,eyesL);cheeks(g,V3(0,-r*0.1,r*0.7),r*0.5,r*0.1);}
+  g.userData.mat=mat;g.userData.r=r;return g;
+}
+const setGlow=(m,k,c)=>{c=c||[1,0.85,0.3];k*=0.6;m.emissive.setRGB(c[0]*k,c[1]*k,c[2]*k);};
+const LIG_GEO=new THREE.ConeGeometry(0.42,0.78,3);
+function ligandCone(col='#e0453a',s=1){const g=new THREE.Group();const m=new THREE.Mesh(LIG_GEO,toon(col));m.rotation.x=Math.PI;g.add(m);g.scale.setScalar(s);return g;}
+function ligandBall(col='#ff8a1f',r=0.26){const g=new THREE.Group();g.add(ball(r,col));g.add(glow(col,r*5,0.55));return g;}
+/* membrane receptor: V-shaped ligand-binding part on top, signal-passing tail below */
+function receptorModel(col='#3d4fd6',o={}){
+  const g=new THREE.Group();const mat=flashMat(col);
+  g.add(new THREE.Mesh(capsuleGeo(0.55,2.6),mat));
+  const prongs=[];[-1,1].forEach(sx=>{const p=new THREE.Mesh(G.box,mat);p.scale.set(0.32,0.95,0.7);p.position.set(sx*0.38,1.95,0);p.rotation.z=-sx*(o.broken?-0.25:0.45);g.add(p);prongs.push(p);});
+  const tail=new THREE.Group();tail.position.y=-1.85;g.add(tail);const tm=flashMat(o.tail||'#6b7cff');
+  const tb=new THREE.Mesh(G.sphere,tm);tb.scale.set(0.66,0.46,0.58);tb.position.y=-0.25;tail.add(tb);
+  g.userData={mat,tm,tail,prongs};return g;
+}
+function activateRec(R,k){R.userData.tail.rotation.z=0.55*k;R.userData.tail.position.x=0.25*k;setGlow(R.userData.tm,k*0.6,[0.4,0.8,1]);setGlow(R.userData.mat,k*0.18,[0.4,0.8,1]);}
+function relayBlob(col,s=1,eyesL){const g=new THREE.Group();const mat=flashMat(col);
+  g.add(lobe(0,0,0,0.9*s,0.75*s,0.7*s,null,mat));g.add(lobe(0.55*s,0.38*s,0,0.45*s,0.4*s,0.45*s,null,mat));
+  if(eyesL)addEyes(g,V3(-0.12*s,0.12*s,0.62*s),0.14*s,0.22*s,eyesL);g.userData.mat=mat;return g;}
+function dnaModel(L){const g=new THREE.Group();const n=24,p1=[],p2=[];
+  for(let i=0;i<=n;i++){const y=-L/2+L*i/n,a=i*0.62;p1.push(V3(Math.cos(a)*0.45,y,Math.sin(a)*0.45));p2.push(V3(Math.cos(a+Math.PI)*0.45,y,Math.sin(a+Math.PI)*0.45));}
+  const mat=flashMat('#7a3fe0');[p1,p2].forEach(p=>g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p),60,0.08,6),mat)));
+  for(let i=0;i<=n;i+=2)g.add(stick(p1[i],p2[i],0.05,['#ff6fae','#ffd23f','#4cc9f0','#8be86a'][(i/2)%4]));
+  g.rotation.z=Math.PI/2;g.userData.mat=mat;return g;}
+function nucleusModel(r=3){const g=new THREE.Group();
+  const env=new THREE.Mesh(G.sphere,toon('#c9a6ff',{transparent:true,opacity:0.42,depthWrite:false}));env.scale.setScalar(r);g.add(env);
+  const dna=dnaModel(r*1.25);g.add(dna);g.userData.dna=dna;return g;}
+function backPlanes(s,yC,x0,x1,top='#cdeeff',bot='#fff0c8'){
+  const w=x1-x0;const a=new THREE.Mesh(new THREE.PlaneGeometry(w,30),basic(top));a.position.set((x0+x1)/2,yC+15,-6.4);s.add(a);
+  const b=new THREE.Mesh(new THREE.PlaneGeometry(w,30),basic(bot));b.position.set((x0+x1)/2,yC-15,-6.4);s.add(b);}
+function campRing(){const m=new THREE.Mesh(new THREE.TorusGeometry(0.2,0.075,6,12),toon('#20c5c5'));return m;}
+const tmpA=V3(0,0,0);
+function confettiIn(s){
+  const confCols=['#ff6fae','#ffd23f','#4cc9f0','#8be86a','#b48cff'];const conf=[];
+  confCols.forEach(col=>{const im=new THREE.InstancedMesh(new THREE.BoxGeometry(0.28,0.28,0.06),basic(col,{side:THREE.DoubleSide}),36);im.frustumCulled=false;s.add(im);
+    const data=[];for(let i=0;i<36;i++)data.push({x:rr(-18,18),z:rr(-4,8),v:rr(2.2,4.2),d:rr(0,2.5),sp:rr(2,7),ph:rr(0,6)});conf.push({im,data});});
+  const cm=new THREE.Matrix4(),cq=new THREE.Quaternion(),ce=new THREE.Euler(),one=V3(1,1,1),hid=V3(0,0,0);
+  return (t,rt)=>conf.forEach(({im,data})=>{data.forEach((p,i)=>{const tt=t-1.2-p.d;if(tt<0){cm.compose(hid,cq,hid);im.setMatrixAt(i,cm);return;}
+    const y=15-((tt*p.v)%24);ce.set(rt*p.sp+p.ph,rt*p.sp*0.7,p.ph);cq.setFromEuler(ce);cm.compose(V3(p.x+Math.sin(rt*2+p.ph)*0.6,y,p.z),cq,one);im.setMatrixAt(i,cm);});im.instanceMatrix.needsUpdate=true;});
+}
+
+/* ============================================================
+   STUDY KIT: detailed, labeled models + scene helpers for the topic pages
+   ============================================================ */
+const CPK={H:'#ffffff',O:'#ff3b3b',C:'#41414f',N:'#3d6bff',P:'#ff9f1c',S:'#ffd21f',Na:'#9b6bff',Cl:'#3fd26b',K:'#d27bff',Li:'#e07bb8',F:'#9ff06b',Fe:'#c8743a',Ca:'#9fb4c8',Mg:'#6fd6a0',I:'#a03fd6',Zn:'#8aa0b8'};
+const letterMats={};
+function letterSprite(text,fg='#ffffff',h=0.4,stroke='rgba(0,0,0,.5)',depth=true){
+  const key=text+'|'+fg+'|'+stroke+'|'+depth;let mat=letterMats[key];
+  if(!mat){const c=document.createElement('canvas'),g=c.getContext('2d');const font='900 64px Nunito, system-ui, sans-serif';g.font=font;
+    const w=Math.ceil(g.measureText(text).width)+26;c.width=w;c.height=86;g.font=font;g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';
+    g.lineWidth=11;g.strokeStyle=stroke;g.strokeText(text,w/2,47);g.fillStyle=fg;g.fillText(text,w/2,47);
+    const tx=new THREE.CanvasTexture(c);tx.minFilter=THREE.LinearFilter;tx.generateMipmaps=false;
+    mat=new THREE.SpriteMaterial({map:tx,transparent:true,depthWrite:false,depthTest:depth});mat.userData.aspect=w/86;letterMats[key]=mat;}
+  const s=new THREE.Sprite(mat);s.scale.set(h*mat.userData.aspect,h,1);s.renderOrder=12;return s;}
+/* keep a label sprite on the camera-facing surface of its parent sphere (so letters never get half-hidden) */
+const _fc=V3(0,0,0),_fd=V3(0,0,0),_fs=V3(0,0,0);
+function faceCam(spr,r){spr.onBeforeRender=(rn,sc,cam)=>{const p=spr.parent;if(!p)return;p.getWorldPosition(_fc);p.getWorldScale(_fs);_fd.setFromMatrixPosition(cam.matrixWorld).sub(_fc).normalize();
+  const k=r*_fs.x;spr.matrixWorld.elements[12]=_fc.x+_fd.x*k;spr.matrixWorld.elements[13]=_fc.y+_fd.y*k;spr.matrixWorld.elements[14]=_fc.z+_fd.z*k;};}
+const DARKTXT={H:1,S:1,Cl:1,F:1,Mg:1,Ca:1};
+function atom(sym,r,o={}){const g=new THREE.Group();const col=o.col||CPK[sym]||'#999';const mat=o.flash?flashMat(col):toon(col);
+  const b=new THREE.Mesh(G.sphere,mat);b.scale.setScalar(r);g.add(b);
+  if(o.label!==false){const dk=DARKTXT[sym];const l=letterSprite(o.text||sym,dk?'#16351f':'#ffffff',r*(o.text&&o.text.length>2?0.8:1.0),dk?'rgba(255,255,255,.75)':'rgba(0,0,0,.45)');g.add(l);faceCam(l,r*1.04);g.userData.lab=l;}
+  g.userData.mat=mat;g.userData.r=r;g.userData.body=b;return g;}
+function bond(g,a,b,r=0.07,col='#f2f2f2',n=1){
+  if(n===1){const m=stick(a,b,r,col);g.add(m);return m;}
+  const d=b.clone().sub(a).normalize();const off=V3(-d.y,d.x,0).normalize().multiplyScalar(r*2.1);
+  for(let i=0;i<n;i++){const k=i-(n-1)/2;g.add(stick(a.clone().addScaledVector(off,k),b.clone().addScaledVector(off,k),r*0.7,col));}}
+function chargeTag(txt,col,h=0.42){return letterSprite(txt,col,h,'rgba(255,255,255,.95)',false);}
+/* water: red O, two white H at 104.5°, optional δ charges + electron cloud pulled toward O */
+function waterMol(o={}){const g=new THREE.Group();const s=o.s||1;
+  const O=atom('O',0.5*s,{flash:o.flash});g.add(O);const ang=104.5/2*Math.PI/180;const Hs=[];
+  [-1,1].forEach(sx=>{const p=V3(sx*Math.sin(ang)*0.84*s,-Math.cos(ang)*0.84*s,0);const H=atom('H',0.3*s);H.position.copy(p);g.add(H);Hs.push(H);bond(g,V3(0,0,0),p,0.075*s);});
+  const tags=[];
+  if(o.charges){const a=chargeTag('δ−','#d6336c',0.44*s);a.position.set(0,0.86*s,0.4);g.add(a);tags.push(a);
+    Hs.forEach((H,i)=>{const b=chargeTag('δ+','#1f5fbf',0.4*s);b.position.copy(H.position).add(V3((i?1:-1)*0.42*s,-0.32*s,0.4));g.add(b);tags.push(b);});}
+  if(o.cloud){const c=glow('#ff7aa8',2.4*s,0.5);c.position.set(0,0.18*s,-0.25);g.add(c);}
+  g.userData={O,Hs,mat:O.userData.mat,tags};return g;}
+/* dashed hydrogen bond between two world points (balls along a line) */
+function hBondDash(n=7,col='#ffb703'){const g=new THREE.Group();const m=basic(col);for(let i=0;i<n;i++){const b=new THREE.Mesh(G.sphere,m);b.position.y=(i+0.5)/n;g.add(b);}g.userData.n=n;return g;}
+const _hd=V3(0,0,0);
+function setDash(g,a,b,r=0.06){g.position.copy(a);_hd.copy(b).sub(a);const L=Math.max(_hd.length(),0.01);g.scale.set(1,L,1);g.quaternion.setFromUnitVectors(UP,_hd.normalize());g.children.forEach(c=>c.scale.set(r,r/L,r));}
+function ionBall(sym,sign,r=0.55,col){const c=col||CPK[sym];const g=atom(sym,r,{col:c,text:sym+sign});const gl=glow(c,r*4.2,0.4);gl.position.z=-0.25;g.add(gl);return g;}
+/* Bohr atom: nucleus of protons (red) + neutrons (grey), electron shells (rings) with glowing electrons */
+function bohrAtom(sym,p,nn,shells,o={}){
+  const g=new THREE.Group();const nuc=new THREE.Group();g.add(nuc);const N=p+nn;const R0=0.26*Math.cbrt(N);const list=[];
+  for(let i=0;i<N;i++)list.push(i<p);for(let i=N-1;i>0;i--){const j=Math.floor(RND()*(i+1));[list[i],list[j]]=[list[j],list[i]];}
+  list.forEach((isP,i)=>{const y=1-(i+0.5)/N*2,rad=Math.sqrt(1-y*y),a=i*2.399963;const b=ball(0.2,isP?'#ff4d5e':'#a9b3c4');b.position.set(Math.cos(a)*rad*R0,y*R0,Math.sin(a)*rad*R0+0.05);nuc.add(b);});
+  if(o.nucLabel!==false){const l=letterSprite(sym,'#ffffff',0.5,'rgba(0,0,0,.6)',false);l.position.set(0,0,R0+0.3);g.add(l);}
+  const rings=[],els=[];const r0=o.r0||1.45,dr=o.dr||0.95;
+  shells.forEach((n,si)=>{const R=r0+si*dr;const ring=new THREE.Mesh(new THREE.TorusGeometry(R,0.035,6,72),basic(o.ringCol||'#7a8aa8',{transparent:true,opacity:0.75}));g.add(ring);rings.push(ring);
+    for(let k=0;k<n;k++){const e=new THREE.Group();e.add(ball(0.14,null,basic('#30e6ff')));e.add(glow('#5ff3ff',0.75,0.9));g.add(e);els.push({e,R,si,a0:k/n*Math.PI*2+si*0.4,val:si===shells.length-1});}});
+  g.userData={nuc,rings,els,spin:(rt,sp=1)=>els.forEach(E=>{const a=E.a0+rt*sp*(0.9/(E.si+1));E.e.position.set(Math.cos(a)*E.R,Math.sin(a)*E.R,0);})};
+  g.userData.spin(0);return g;}
+/* phospholipid: choline + phosphate head, glycerol, two fatty-acid tails (second one kinked = unsaturated) */
+function phospholipid(o={}){const g=new THREE.Group();const s=o.s||1;
+  const ch=ball(0.34*s,o.headCol||'#4f8cff');ch.position.y=1.55*s;g.add(ch);
+  const ph=phosphate();ph.scale.setScalar(1.3*s);ph.position.y=1.0*s;g.add(ph);g.add(stick(V3(0,1.25*s,0),V3(0,1.45*s,0),0.05*s,'#eeeeee'));
+  const gly=new THREE.Mesh(G.box,toon('#f2c98a'));gly.scale.set(0.95*s,0.3*s,0.32*s);gly.position.y=0.55*s;g.add(gly);
+  const tailMat=toon(o.tailCol||'#ffd23f');
+  const zig=(x,kink)=>{const pts=[];for(let i=0;i<=9;i++){let px=x+(i%2?0.07:-0.07)*s,py=(0.35-i*0.29)*s;if(kink&&i>=4){px+=(i-3)*0.17*s;}pts.push(V3(px,py,0));}return pts;};
+  [[-0.24,false],[0.24,!!o.kink]].forEach(([x,k])=>{const c=new THREE.CatmullRomCurve3(zig(x*s,k));g.add(new THREE.Mesh(new THREE.TubeGeometry(c,30,0.075*s,6),tailMat));});
+  g.userData={head:V3(0,1.55*s,0),phos:V3(0,1.0*s,0),gly:V3(0,0.55*s,0),tails:V3(0,-0.9*s,0)};return g;}
+/* phospholipid bilayer with visible tails (instanced). skip(x,z) -> true leaves a hole for a protein */
+function lipidBilayer(x0,x1,z0,z1,o={}){const g=new THREE.Group();const sp=o.sp||0.72,yC=o.y||0,skip=o.skip||(()=>false);
+  const heads=[[],[]],tails=[];const kinks=[];
+  for(let x=x0;x<=x1+1e-3;x+=sp)for(let z=z0;z<=z1+1e-3;z+=sp){if(skip(x,z))continue;const j=(Math.round(x/sp)*7+Math.round(z/sp)*3)%11;
+    [1,-1].forEach(sd=>{heads[j===0?1:0].push(M4(x,yC+sd*1.55,z));
+      [-0.13,0.13].forEach((dx,ti)=>{const kink=(ti===1&&j%3===0);tails.push(M4(x+dx,yC+sd*0.82,z,0.07,1.05,0.07,0,0,kink?sd*0.35:0));});});}
+  const hg=new THREE.SphereGeometry(0.33,10,8);
+  g.add(instanced(hg,toon(o.head||'#5aa0ff'),heads[0]));g.add(instanced(hg,toon(o.head2||'#ff9f1c'),heads[1]));
+  g.add(instanced(G.cyl,toon(o.tail||'#ffd23f'),tails));
+  if(o.core!==false){const c=new THREE.Mesh(G.box,toon(o.coreCol||'#fff3c4',{transparent:true,opacity:0.35,depthWrite:false}));c.scale.set(x1-x0+0.4,1.9,z1-z0+0.4);c.position.set((x0+x1)/2,yC,(z0+z1)/2);g.add(c);}
+  return g;}
+/* amino acid: central C, amino group, carboxyl group, H, and a colored R group */
+function aminoAcid(rCol='#ff6fae',o={}){const g=new THREE.Group();const s=o.s||1;const lab=o.labels!==false;
+  const C=atom('C',0.32*s,{label:lab});g.add(C);
+  const N=atom('N',0.32*s,{label:lab});N.position.set(-0.95*s,0,0);g.add(N);bond(g,V3(0,0,0),N.position,0.06*s);
+  const sHN=[];const HN=[[-1.4,0.45],[-1.4,-0.45]].map(([x,y])=>{const h=atom('H',0.18*s,{label:false});h.position.set(x*s,y*s,0);g.add(h);sHN.push(bond(g,N.position,h.position,0.045*s));return h;});
+  const C2=atom('C',0.3*s,{label:lab});C2.position.set(0.95*s,0,0);g.add(C2);bond(g,V3(0,0,0),C2.position,0.06*s);
+  const O1=atom('O',0.27*s,{label:lab});O1.position.set(1.4*s,0.6*s,0);g.add(O1);bond(g,C2.position,O1.position,0.05*s,'#f2f2f2',2);
+  const O2=atom('O',0.27*s,{label:lab});O2.position.set(1.45*s,-0.55*s,0);g.add(O2);const sO2=bond(g,C2.position,O2.position,0.05*s);
+  const H2=atom('H',0.18*s,{label:false});H2.position.set(1.95*s,-0.75*s,0);g.add(H2);const sH2=bond(g,O2.position,H2.position,0.045*s);
+  const Hc=atom('H',0.18*s,{label:false});Hc.position.set(0,0.75*s,0);g.add(Hc);bond(g,V3(0,0,0),Hc.position,0.045*s);
+  const R=new THREE.Group();R.position.set(0,-0.95*s,0);g.add(R);const rm=flashMat(rCol);const rb=new THREE.Mesh(G.sphere,rm);rb.scale.setScalar(0.4*s);R.add(rb);
+  const rl=letterSprite('R','#ffffff',0.42*s);rl.position.z=0.42*s;R.add(rl);bond(g,V3(0,0,0),R.position,0.06*s);
+  g.userData={C,N,C2,O1,O2,H2,HN,sHN,sO2,sH2,R,rMat:rm,amino:V3(-1.2*s,0,0),carboxyl:V3(1.4*s,0,0)};return g;}
+/* nucleotide: phosphate - pentose sugar - nitrogenous base (purines = 2 rings) */
+const BASECOL={A:'#ff5a5a',T:'#ffd23f',G:'#3fd26b',C:'#4f8cff',U:'#ff9f1c'};
+function nucleotide(base='A',o={}){const g=new THREE.Group();const s=o.s||1;
+  const ph=phosphate();ph.scale.setScalar(1.6*s);ph.position.set(-0.75*s,0.55*s,0);g.add(ph);
+  const sugar=new THREE.Mesh(G.pentP,toon(o.rna?'#ffb0d0':'#e0b98a'));sugar.scale.setScalar(2.6*s);sugar.rotation.x=Math.PI/2;g.add(sugar);
+  g.add(stick(V3(-0.6*s,0.4*s,0),V3(-0.3*s,0.2*s,0),0.05*s,'#eeeeee'));
+  const bg=new THREE.Group();bg.position.set(0.95*s,0,0);g.add(bg);const pur=base==='A'||base==='G';
+  const r1=new THREE.Mesh(G.hexP,toon(BASECOL[base]));r1.scale.setScalar(2.8*s);r1.rotation.x=Math.PI/2;bg.add(r1);
+  if(pur){const r2=new THREE.Mesh(G.pentP,toon(BASECOL[base]));r2.scale.setScalar(2.6*s);r2.rotation.x=Math.PI/2;r2.position.x=0.78*s;bg.add(r2);}
+  const bl=letterSprite(base,'#ffffff',0.5*s);bl.position.set(pur?0.38*s:0,0,0.3*s);bg.add(bl);
+  g.add(stick(V3(0.45*s,0,0),V3(0.68*s,0,0),0.05*s,'#eeeeee'));
+  g.userData={ph,sugar,base:bg,pur};return g;}
+/* enzyme: a C-shaped protein with an active-site pocket (jaws can close = induced fit) and an optional allosteric notch */
+function enzymeModel(col='#7c5cff',o={}){const g=new THREE.Group();const mat=flashMat(col);const R=o.R||2.2;
+  const body=new THREE.Group();g.add(body);const gap=0.62,n=11;
+  for(let i=0;i<n;i++){const a=gap+i/(n-1)*(Math.PI*2-2*gap);body.add(lobe(Math.cos(a)*R*0.66,Math.sin(a)*R*0.66,0,R*0.42,R*0.42,R*0.4,null,mat));}
+  body.add(lobe(-R*0.32,0,-0.1,R*0.58,R*0.66,R*0.42,null,mat));
+  const pocket=lobe(R*0.16,0,R*0.08,R*0.24,R*0.3,R*0.26,o.pocketCol||'#2a1a5a');body.add(pocket);
+  const jaws=[1,-1].map(sy=>{const j=lobe(R*0.84,sy*R*0.5,0.05,R*0.3,R*0.26,R*0.34,null,mat);j.userData.y0=sy*R*0.5;body.add(j);return j;});
+  let allo=null;if(o.allo){allo=new THREE.Group();allo.position.set(-R*0.86,-R*0.62,R*0.28);allo.add(lobe(0,0,0,R*0.22,R*0.2,R*0.18,o.alloCol||'#2a1a5a'));body.add(allo);}
+  if(o.eyes)addEyes(body,V3(-R*0.4,R*0.34,R*0.4),R*0.13,R*0.2,o.eyes);
+  g.userData={mat,jaws,pocket,site:V3(R*0.52,0,0.25),alloSite:V3(-R*0.9,-R*0.66,0.35),allo,
+    squeeze:k=>jaws.forEach(j=>{j.position.y=j.userData.y0*(1-0.5*clamp(k,-0.6,1.6));})};return g;}
+/* substrate wedge that fits the active site */
+function substrateWedge(col='#ffb703',s=1){const g=new THREE.Group();const m=new THREE.Mesh(new THREE.ConeGeometry(0.62*s,1.2*s,4),toon(col));m.rotation.z=Math.PI/2;g.add(m);g.add(glow(col,1.8*s,0.35));return g;}
+/* ---------- scene helpers ---------- */
+function mkScene(top,bot,fog,ground='#c8d8c8'){const S={parts:[],labels:[]};const s=new THREE.Scene();S.scene=s;s.background=gradBg(top,bot);s.fog=new THREE.Fog(fog,45,140);addLights(s,'#ffffff',ground,0.95,0.8);return S;}
+function pin(S,obj,a,b,pos,o={}){S.scene.add(obj);const P=typeof pos==='function'?pos:((t,out)=>out.copy(pos));S.parts.push(Object.assign({obj,a,b,pos:P},o));return obj;}
+function popVis(obj,t,a,b=1e9,base=1,inD=0.35,outD=0.3){const k=popScale(t,a,b,inD,outD);obj.visible=k>0.002;if(obj.visible)obj.scale.setScalar(Math.max(0.001,k*base));return k;}
+function floorDisc(s,col,y=-6.3,R=70,x=0,z=0){const f=new THREE.Mesh(new THREE.CylinderGeometry(R,R,0.6,72),toon(col));f.position.set(x,y,z);s.add(f);return f;}
+function pedestal(s,x,y,z,col='#ffffff',r=1.6){const p=new THREE.Mesh(new THREE.CylinderGeometry(r,r*1.1,0.5,32),toon(col));p.position.set(x,y,z);s.add(p);return p;}
+/* simple 3D line graph: pts in [0..1]x[0..1]; returns {g, draw(k)} */
+function plot3(fn,o={}){const g=new THREE.Group();const w=o.w||10,h=o.h||6,n=o.n||80;
+  if(o.axes!==false){g.add(arrow3(V3(0,0,0),V3(w+0.6,0,0),0.08,'#3a4a3f',2.2));g.add(arrow3(V3(0,0,0),V3(0,h+0.6,0),0.08,'#3a4a3f',2.2));}
+  const pts=[];for(let i=0;i<=n;i++){const x=i/n;pts.push(V3(x*w,clamp(fn(x),0,1.2)*h,0.05));}
+  const geo=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),n*2,o.r||0.11,6,false);const m=new THREE.Mesh(geo,basic(o.col||'#ff6fae'));g.add(m);
+  return {g,pts,draw:k=>{m.visible=k>0.001;geo.setDrawRange(0,Math.floor(n*2*clamp(k,0,1))*6*6);}};}
+function bobY(obj,base,rt,amp=0.12,sp=1.3,ph=0){obj.position.y=base+Math.sin(rt*sp+ph)*amp;}
+
+/* author a scene in global timeline seconds: O = the scene's start time */
+function globalTime(S,O){const u=S.update;S.update=(lt,rt)=>u(lt+O,rt);(S.labels||[]).forEach(l=>{l[2]-=O;l[3]-=O;});return S;}
+const evG=(g,type)=>EVENTS.push({t:g,type});
+function lewis(sym,n,o={}){const g=new THREE.Group();const l=letterSprite(sym,o.col||'#16351f',o.h||1.3,'rgba(255,255,255,.95)');g.add(l);
+  const d=o.d||0.95,pp=0.2;const side=[[0,1],[1,0],[0,-1],[-1,0]];const dots=[];
+  for(let i=0;i<n;i++){const sd=side[i%4],second=i>=4;const px=-sd[1],py=sd[0];const off=second?pp:(n>4+(i%4)?-pp:0);
+    const b=ball(0.13,null,basic(o.dot||'#1f8fd6'));b.position.set(sd[0]*d+px*off,sd[1]*d+py*off,0.1);g.add(b);dots.push(b);}
+  g.userData.dots=dots;return g;}
+/* ---------- topic models ---------- */
+function rock(s=1){const m=new THREE.Mesh(new THREE.DodecahedronGeometry(1.1*s,0),toon('#8f8a84'));m.rotation.set(0.4,0.3,0.2);return m;}
+function nacl(){const g=new THREE.Group();const a=ionBall('Na','',0.5);a.position.x=-0.6;const b=ionBall('Cl','',0.66);b.position.x=0.62;g.add(a,b);return g;}
+function strider(){const g=new THREE.Group();g.add(lobe(0,0.35,0,0.9,0.22,0.22,'#3a2a20'));g.add(lobe(0.95,0.4,0,0.22,0.2,0.2,'#4a3a2a'));
+  const feet=[];[[-0.6,1],[0,1],[0.6,1],[-0.6,-1],[0,-1],[0.6,-1]].forEach(([x,sz])=>{const knee=V3(x*1.6,0.9,sz*1.0),foot=V3(x*2.4,0.02,sz*1.9);g.add(stick(V3(x*0.6,0.35,sz*0.15),knee,0.04,'#3a2a20'));g.add(stick(knee,foot,0.035,'#3a2a20'));feet.push(foot);});
+  addEyes(g,V3(1.12,0.48,0),0.07,0,null);g.userData.feet=feet;return g;}
+function fish(col){const g=new THREE.Group();g.add(lobe(0,0,0,0.8,0.42,0.28,col));const tl=new THREE.Mesh(new THREE.ConeGeometry(0.36,0.6,4),toon(col));tl.rotation.z=Math.PI/2;tl.position.x=-0.95;g.add(tl);
+  const e=ball(0.08,'#151515');e.position.set(0.5,0.12,0.24);g.add(e);return g;}
+function sugarMol(s=1){ // glucose ring with OH oxygens exposed (for H-bonding)
+  const g=new THREE.Group();const pts=[],OH=[];
+  for(let i=0;i<6;i++){const a=Math.PI/2+i*Math.PI/3;pts.push(V3(Math.cos(a)*0.8*s,Math.sin(a)*0.8*s,0));}
+  pts.forEach((p,i)=>{const at=atom(i===0?'O':'C',(i===0?0.26:0.27)*s,{label:false});at.position.copy(p);g.add(at);bond(g,p,pts[(i+1)%6],0.06*s);
+    if(i>0&&i<5){const d=p.clone().normalize().multiplyScalar(0.5*s);const op=p.clone().add(d);const o=atom('O',0.2*s,{label:false});o.position.copy(op);g.add(o);bond(g,p,op,0.04*s);
+      const hp=op.clone().add(d.clone().multiplyScalar(0.55));const h=atom('H',0.12*s,{label:false});h.position.copy(hp);g.add(h);bond(g,op,hp,0.03*s);OH.push(op);}});
+  const c6=pts[5].clone().add(V3(-0.4*s,0.55*s,0));const c=atom('C',0.25*s,{label:false});c.position.copy(c6);g.add(c);bond(g,pts[5],c6,0.05*s);
+  const o6=c6.clone().add(V3(-0.2*s,0.5*s,0));const o=atom('O',0.2*s,{label:false});o.position.copy(o6);g.add(o);bond(g,c6,o6,0.04*s);OH.push(o6);
+  g.userData.OH=OH;return g;}
+function thermometer(h=5){const g=new THREE.Group();const glass=new THREE.Mesh(capsuleGeo(0.38,h),toon('#ffffff',{transparent:true,opacity:0.55,depthWrite:false}));glass.position.y=h/2;g.add(glass);
+  const bulb=ball(0.62,'#ff3b3b');g.add(bulb);const merc=new THREE.Mesh(G.cyl,toon('#ff3b3b'));g.add(merc);
+  for(let i=1;i<6;i++){const tk=new THREE.Mesh(G.box,toon('#55606a'));tk.scale.set(0.3,0.05,0.05);tk.position.set(0.42,i*h/6,0.1);g.add(tk);}
+  g.userData.set=k=>{const top=0.4+k*(h-0.6);merc.scale.set(0.2,top,0.2);merc.position.y=top/2;};g.userData.set(0.5);return g;}
+function badge(txt,bg,fg='#fff',h=0.7){return textSprite(txt,bg,fg,h);}
+const eye3=[];
+
+/* ============================================================
+   SCENE: INTRO (0–80): island, a water molecule, matter/element/compound, CHON
+   ============================================================ */
+function buildIntro(){
+  const S=mkScene('#9fdcff','#eafbff',0xd8f2ff,'#9fd08a');const s=S.scene;const O=0;
+  const sea=new THREE.Mesh(new THREE.CylinderGeometry(160,160,0.4,64),toon('#59b9ff'));sea.position.y=-9.2;s.add(sea);
+  const isl=new THREE.Mesh(new THREE.CylinderGeometry(24,25,2,56),toon('#7cc95a'));isl.position.y=-7;s.add(isl);
+  const dirt=new THREE.Mesh(new THREE.CylinderGeometry(25,19,5,56),toon('#b07a45'));dirt.position.y=-10.4;s.add(dirt);
+  const pond=new THREE.Mesh(new THREE.CylinderGeometry(7.5,7.5,0.3,48),toon('#3aa8ff'));pond.position.set(0,-5.9,-5);s.add(pond);
+  const gY=()=>-6;[[-16,-9,4,2],[14,-11,5,2],[-9,-17,4,2],[18,-2,3,2],[-19,2,3,1]].forEach(([x,z,h,R])=>voxelTree(s,x,z,gY,h,R,'#3fb544','#2f9a3d'));
+  const W=waterMol({s:2.4,charges:true,cloud:true,flash:true});W.position.set(0,2.6,-5);s.add(W);
+  const minis=[];for(let i=0;i<10;i++){const m=waterMol({s:0.55});s.add(m);minis.push({m,a:i/10*Math.PI*2,r:rr(5,8),y:rr(-4.4,-2.5),sp:rr(0.25,0.45)});}
+  // matter / element / compound pedestals
+  const PZ=6,PY=-5.6;const peds=[-8.5,0,8.5].map((x,i)=>{const p=pedestal(s,x,PY,PZ,['#e8ded2','#ffe0e4','#dcecff'][i],2.3);p.visible=false;return p;});
+  const mat=new THREE.Group();mat.position.set(-8.5,-4.2,PZ);s.add(mat);const rk=rock(0.9);rk.position.set(-0.9,0.1,0);mat.add(rk);
+  const oil=lobe(0.8,-0.25,0.4,0.55,0.4,0.55,'#ffcf3a');mat.add(oil);const org=cellBlob('#9fe8c0',0.65,eye3);org.position.set(0.3,1.0,-0.4);mat.add(org);
+  const el=atom('O',1.15,{text:'O'});el.position.set(0,-3.4,PZ);s.add(el);
+  const cmp=new THREE.Group();cmp.position.set(8.5,-3.6,PZ);s.add(cmp);const cw=waterMol({s:0.9});cw.position.x=-1.1;cmp.add(cw);const cn=nacl();cn.position.set(1.3,-0.2,0);cn.scale.setScalar(0.85);cmp.add(cn);
+  // CHON + trace
+  const CH=['C','H','O','N'].map((sy,i)=>{const a=atom(sy,sy==='H'?1.0:1.3);a.position.set(-6+i*4,3,-3);s.add(a);return a;});
+  const bar=new THREE.Group();bar.position.set(0,-0.6,-3);s.add(bar);let x0=-8;[['O',65],['C',18.5],['H',9.5],['N',3.3],['rest',3.7]].forEach(([sy,w])=>{const L=w/100*16;const b=new THREE.Mesh(G.box,toon(sy==='rest'?'#d8d8d8':CPK[sy]==='#ffffff'?'#e8eef5':CPK[sy]));b.scale.set(L,0.9,0.9);b.position.x=x0+L/2;bar.add(b);x0+=L;});
+  const trace=['Fe','I','Zn'].map((sy,i)=>{const a=atom(sy,0.42,{text:sy});s.add(a);return a;});
+  [[0.4,'boing'],[12,'bling'],[31,'pop'],[36.4,'boop'],[42.4,'boop'],[48.4,'boop'],[57,'pop'],[62.2,'fanfare'],[68.2,'ding']].forEach(([a,b])=>evG(a,b));
+  S.labels=[
+    ['WATER 💧 H₂O',V3(0,6.4,-5),7,30,'#2f8fff','huge'],
+    ['oxygen',V3(0,3.9,-3.6),12.4,24,'#ff3b3b','big'],['hydrogen',V3(-1.9,0.9,-3.6),12.8,24,'#6b7c93','big'],['hydrogen',V3(1.9,0.9,-3.6),13.2,24,'#6b7c93','big'],
+    ['MATTER',V3(-8.5,-1.3,PZ),36,56,'#8a7a6a','big hot'],['takes up space & has mass',V3(-8.5,-7.4,PZ+1),36.4,42,'#8a7a6a'],
+    ['ELEMENT',V3(0,-1.3,PZ),42,56,'#ff4d5e','big hot'],['can\'t be broken down',V3(0,-7.4,PZ+1),42.4,48,'#ff4d5e'],
+    ['COMPOUND',V3(8.5,-1.3,PZ),48,56,'#2f8fff','big hot'],['H₂O · NaCl: fixed ratios',V3(8.5,-7.4,PZ+1),48.4,55,'#2f8fff'],
+    ['ESSENTIAL ELEMENTS',V3(0,6.4,-3),57,68,'#2fa34a','huge'],
+    ['C + H + O + N = 96% of living matter',V3(0,0.8,-3),62.2,80,'#2fa34a','big hot'],
+    ['TRACE ELEMENTS 🔬',V3(0,-3.4,1),68.2,80,'#c2307a','big']
+  ];
+  const cam=[K(0,[0,9,50],[0,-1,0]),K(6,[0,5,36],[0,0,-3]),K(11.5,[-3.2,3.4,16],[-3.2,2.4,-5]),K(23.5,[-3.2,3.4,15.5],[-3.2,2.4,-5]),K(27,[0,5,32],[0,-1,0]),
+    K(31.5,[0,0.6,23],[0,-3.4,PZ]),K(35.4,[0,0.6,23],[0,-3.4,PZ]),K(36.6,[-8.5,-1.8,15.5],[-8.5,-3.8,PZ]),K(41.6,[-8.5,-1.8,15],[-8.5,-3.8,PZ]),K(42.6,[0,-1.6,14.5],[0,-3.6,PZ]),K(47.6,[0,-1.6,14],[0,-3.6,PZ]),
+    K(48.6,[8.5,-1.6,15.5],[8.5,-3.8,PZ]),K(54,[8.5,-1.6,15],[8.5,-3.8,PZ]),K(56.4,[0,3,25],[0,1.8,-3]),K(67.6,[0,3,24],[0,1.8,-3]),K(69.6,[0,0.5,17],[0,0,-1]),K(80,[0,0.5,16],[0,0,-1])];
+  S.update=(t,rt)=>{
+    const kw=popVis(W,t,0,56.2,1,0.4,0.5);if(kw>0){W.rotation.y=Math.sin(rt*0.6)*0.35;bobY(W,2.6,rt,0.25,1.2);W.userData.tags.forEach(g=>{g.visible=t>13;});setGlow(W.userData.mat,t>12&&t<24?0.3+0.2*Math.sin(rt*4):0,[1,0.5,0.5]);}
+    minis.forEach(o=>{const a=o.a+rt*o.sp;o.m.position.set(Math.cos(a)*o.r,o.y+Math.sin(rt*1.5+o.a)*0.3,-5+Math.sin(a)*o.r*0.6);o.m.rotation.set(rt*0.7+o.a,rt*0.5,0);o.m.visible=t<56;});
+    peds.forEach((p,i)=>{const k=popScale(t,30.6+i*0.15,56,0.4,0.3);p.visible=k>0.01;p.scale.set(k,1,k);});
+    popVis(mat,t,30.8,56);popVis(el,t,31,56);popVis(cmp,t,31.2,56);mat.rotation.y=Math.sin(rt*0.7)*0.3;cmp.rotation.y=Math.sin(rt*0.8)*0.35;el.position.y=-3.4+Math.sin(rt*2)*0.12;
+    CH.forEach((a,i)=>{popVis(a,t,57+i*0.4,80);a.position.y=3+Math.sin(rt*2+i)*0.2;setGlow(a.userData.mat,t>62&&t<68?0.25:0);});
+    popVis(bar,t,62.2,80);
+    trace.forEach((a,i)=>{popVis(a,t,68.2+i*0.3,80);const an=rt*0.8+i*2.1;a.position.set(Math.cos(an)*5.5,-3.2+Math.sin(an*1.3)*0.6,1+Math.sin(an)*2);});
+    animEyes(eye3,rt);updParts(S.parts,t);setCam(cam,t);
+  };
+  return globalTime(S,O);
+}
+
+/* ============================================================
+   SCENE: PERIODIC TABLE (80–108)
+   ============================================================ */
+const PTE=['H','He','Li','Be','B','C','N','O','F','Ne','Na','Mg','Al','Si','P','S','Cl','Ar','K','Ca','Sc','Ti','V','Cr','Mn','Fe','Co','Ni','Cu','Zn','Ga','Ge','As','Se','Br','Kr'];
+function ptPos(i){const n=i+1;if(n===1)return[1,1];if(n===2)return[18,1];if(n<=4)return[n-2,2];if(n<=10)return[n+8,2];if(n<=12)return[n-10,3];if(n<=18)return[n,3];return[n-18,4];}
+function buildPTable(){
+  const S=mkScene('#efe6ff','#dff3ff',0xe8ecff,'#c8c0e8');const s=S.scene;const O=80;
+  floorDisc(s,'#e6dcff',-6.6);
+  const tiles=[];const tc=(g,n)=>n===1?'#ffffff':g===1?'#ff9e9e':g===2?'#ffcf8a':g<=12?'#b9c8ff':g===17?'#fff3a8':g===18?'#d6b8ff':'#9fe8c0';
+  PTE.forEach((sy,i)=>{const [gp,pr]=ptPos(i);const g=new THREE.Group();g.position.set((gp-9.5)*1.9,(2.6-pr)*2.2+1,0);const mat=flashMat(tc(gp,i+1));
+    const b=new THREE.Mesh(G.box,mat);b.scale.set(1.75,2.0,0.4);g.add(b);const l=letterSprite(sy,'#16351f',0.8,'rgba(255,255,255,.9)');l.position.set(0,-0.12,0.26);g.add(l);
+    const n=letterSprite(String(i+1),'#16351f',0.42,'rgba(255,255,255,.9)');n.position.set(0,0.62,0.26);g.add(n);s.add(g);tiles.push({g,mat,gp,pr,sy});});
+  // big carbon tile
+  const big=new THREE.Group();big.position.set(0,1,6);s.add(big);const bm=new THREE.Mesh(G.box,toon('#9fe8c0'));bm.scale.set(4.6,5.4,0.6);big.add(bm);
+  const fr=new THREE.Mesh(G.box,toon('#1d6b2c'));fr.scale.set(4.9,5.7,0.4);fr.position.z=-0.15;big.add(fr);
+  const tN=letterSprite('6','#16351f',1.0,'rgba(255,255,255,.9)');tN.position.set(0,1.8,0.4);big.add(tN);
+  const tS=letterSprite('C','#16351f',2.1,'rgba(255,255,255,.9)');tS.position.set(0,0.2,0.4);big.add(tS);
+  const tW=letterSprite('Carbon','#16351f',0.6,'rgba(255,255,255,.9)');tW.position.set(0,-1.3,0.4);big.add(tW);
+  const tM=letterSprite('12.01','#16351f',0.75,'rgba(255,255,255,.9)');tM.position.set(0,-2.1,0.4);big.add(tM);
+  [[80.4,'whoosh'],[81.4,'pop'],[86.2,'ding'],[92.2,'ding'],[98.2,'bling'],[103.2,'bling']].forEach(([a,b])=>evG(a,b));
+  S.labels=[
+    ['THE PERIODIC TABLE',V3(0,6.6,0),80.6,86,'#6a2cff','huge'],
+    ['ATOMIC NUMBER = # protons',V3(3.4,3.2,6.4),86.2,98,'#ff4d5e','big hot'],
+    ['element symbol',V3(-3.6,1.6,6.4),87,98,'#2fa34a','big'],
+    ['ATOMIC MASS = protons + neutrons',V3(3.6,-1.3,6.4),92.2,98,'#2f8fff','big hot'],
+    ['GROUP 1 ↓ same # valence e⁻',V3((1-9.5)*1.9,6.4,0.4),98.4,103,'#d6336c','big hot'],
+    ['PERIOD 2 → same # of shells',V3(0,(2.6-2)*2.2+2.6,0.4),103.4,108,'#2f6fd0','big hot']
+  ];
+  const cam=[K(80,[0,1,32],[0,0.6,0]),K(85.6,[0,1,30],[0,0.6,0]),K(86.6,[0,1.2,21.5],[0,1,6]),K(97.4,[0,1.2,21],[0,1,6]),K(98.6,[-4,1.6,28],[-4,0.6,0]),K(102.6,[-4,1.6,27],[-4,0.6,0]),K(103.6,[0,1.6,28],[0,0.6,0]),K(108,[0,1.6,27],[0,0.6,0])];
+  S.update=(t,rt)=>{
+    tiles.forEach((T,i)=>{const k=easeOutBack(seg(t,80.3+i*0.025,80.8+i*0.025));T.g.visible=k>0.01;T.g.scale.setScalar(Math.max(0.001,k));
+      let gl=0;if(t>98.2&&t<103&&T.gp===1)gl=0.45+0.2*Math.sin(rt*5);if(t>103.2&&T.pr===2)gl=0.45+0.2*Math.sin(rt*5);if(T.sy==='C'&&t>81&&t<98)gl=0.5;setGlow(T.mat,gl,[1,0.85,0.4]);
+      T.g.position.z=(gl>0.3?0.5:0);});
+    const kb=popScale(t,81.2,98,0.45,0.4);big.visible=kb>0.01;big.scale.setScalar(Math.max(0.001,kb));big.rotation.y=Math.sin(rt*0.8)*0.12;
+    setCam(cam,t);
+  };
+  return globalTime(S,O);
+}
+
+/* ============================================================
+   SCENE: BOHR + LEWIS (108–160)
+   ============================================================ */
+function buildBohr(){
+  const S=mkScene('#13234a','#2c3f7a',0x1e2f5a,'#3a4a8a');const s=S.scene;const O=108;
+  const stars=[];for(let i=0;i<90;i++)stars.push(M4(rr(-40,40),rr(-20,24),rr(-30,-10),0.08,0.08,0.08));s.add(instanced(G.box,basic('#ffffff'),stars));
+  const Li=bohrAtom('Li',3,4,[2,1],{r0:1.9,dr:1.6,ringCol:'#9fb6ff'});Li.scale.setScalar(1.3);s.add(Li);
+  const cap=new THREE.Group();cap.position.set(11,0,0);s.add(cap);const capR=[1.2,2.4,3.6],capN=[2,8,18];const capE=[];
+  capR.forEach((R,i)=>{cap.add(new THREE.Mesh(new THREE.TorusGeometry(R,0.04,6,72),basic(['#7fe7ff','#b48cff','#ffb0cc'][i])));for(let k=0;k<capN[i];k++){const e=ball(0.13,null,basic('#30e6ff'));cap.add(e);capE.push({e,R,a:k/capN[i]*Math.PI*2,i});}});
+  cap.add(ball(0.45,'#ff4d5e'));
+  const lw=[['Li',1],['H',1],['C',4],['N',5],['O',6],['Cl',7]].map(([sy,n],i)=>{const g=lewis(sy,n,{h:1.2,col:'#ffffff',dot:'#5ff3ff'});g.children[0].material=letterSprite(sy,'#ffffff',1.2,'rgba(0,0,0,.6)').material;g.position.set(-10+i*4,-5.2,1);s.add(g);return g;});
+  const LiL=lewis('Li',1,{h:2.2,d:1.6,dot:'#5ff3ff'});LiL.children[0].material=letterSprite('Li','#ffffff',2.2,'rgba(0,0,0,.6)').material;LiL.children[0].scale.multiplyScalar(1);s.add(LiL);
+  [[108.4,'zap'],[114.2,'blip'],[120.2,'ding'],[126.2,'ding'],[131.2,'bling'],[137,'whoosh'],[142.2,'pop'],[148.2,'boop'],[154.2,'fanfare']].forEach(([a,b])=>evG(a,b));
+  const shellLab=(i)=>()=>V3(0,(1.9+i*1.6)*1.3+0.4,0.5);
+  S.labels=[
+    ['BOHR MODEL: LITHIUM ⚛️',V3(0,7.4,0),108.6,126,'#ffd23f','huge'],
+    ['nucleus',V3(0,-1.3,1.2),114.2,126,'#ff4d5e','big'],['proton (+)',V3(-1.6,0.6,1.2),114.6,120,'#ff4d5e'],['neutron',V3(1.6,0.7,1.2),115,120,'#a9b3c4'],
+    ['1st shell: 2 e⁻',shellLab(0),120.2,131,'#7fe7ff','big'],['2nd shell = VALENCE: 1 e⁻',shellLab(1),126.2,136,'#ffd23f','big hot'],
+    ['1st: 2',V3(11,1.7,0.5),120.6,136,'#7fe7ff'],['2nd: 8',V3(11,2.9,0.5),121.2,136,'#b48cff'],['3rd: 18',V3(11,4.1,0.5),121.8,136,'#ffb0cc'],
+    ['LEWIS DOT MODEL',V3(0,4.4,0),137,154,'#5ff3ff','huge'],['valence electrons only!',V3(0,-2.6,0),142.2,148,'#5ff3ff','big'],
+    ['incomplete valence shells → BOND! 🔗',V3(0,-2.2,1),148.4,160,'#ff6fae','big hot']
+  ];
+  const cam=[K(108,[0,1,26],[0,0.5,0]),K(113.6,[0,0.6,17],[0,0.5,0]),K(119.6,[0,0.6,16],[0,0.5,0]),K(121,[5.5,0.8,24],[5.5,0.5,0]),K(130.6,[5.5,0.8,23],[5.5,0.5,0]),K(131.6,[0,0.6,17],[0,0.5,0]),K(136,[0,0.6,17],[0,0.5,0]),K(137.4,[0,0,15],[0,0,0]),K(147.6,[0,-0.6,16],[0,-0.8,0]),K(149,[0,-1,22],[0,-1.6,0]),K(160,[0,-1,21],[0,-1.6,0])];
+  S.update=(t,rt)=>{
+    const kL=popScale(t,108.3,137.4,0.45,0.6);Li.visible=kL>0.01;Li.scale.setScalar(Math.max(0.001,kL*1.3));Li.userData.spin(rt,1.2);Li.rotation.y=Math.sin(rt*0.4)*0.25;
+    Li.userData.rings.forEach((r,i)=>{r.material.color.set(t>131&&i===1?'#ffd23f':'#9fb6ff');});
+    Li.userData.els.forEach(E=>{if(E.val&&t>126&&t<136)E.e.scale.setScalar(1.3+0.3*Math.sin(rt*8));else E.e.scale.setScalar(1);});
+    popVis(cap,t,120.4,131);capE.forEach(E=>{const a=E.a+rt*(0.8/(E.i+1));E.e.position.set(Math.cos(a)*E.R,Math.sin(a)*E.R,0);});
+    const kl=popScale(t,137,160,0.5,0.3);LiL.visible=kl>0.01;LiL.scale.setScalar(Math.max(0.001,kl));LiL.position.y=t>148?lerp(0,1.6,sm(seg(t,148,149.5))):0;
+    LiL.userData.dots.forEach(d=>d.scale.setScalar(0.13*(1+0.35*Math.sin(rt*6))));
+    lw.forEach((g,i)=>{popVis(g,t,148.4+i*0.3,160);g.position.y=-5.2+(t>154?Math.abs(Math.sin(rt*4+i))*0.4:0);});
+    setCam(cam,t);
+  };
+  return globalTime(S,O);
+}
+
+/* ============================================================
+   SCENE: BONDS (160–266): electronegativity, covalent, polar, ionic
+   ============================================================ */
+function sharedPair(){const g=new THREE.Group();[-0.16,0.16].forEach(y=>{const e=new THREE.Group();e.add(ball(0.12,null,basic('#30e6ff')));e.add(glow('#5ff3ff',0.6,0.9));e.position.y=y;g.add(e);});return g;}
+function buildBonds(){
+  const S=mkScene('#fff3e0','#e8f0ff',0xf4f0f0,'#e0c8b0');const s=S.scene;const O=160;
+  floorDisc(s,'#ffe9cf',-6.6,140,50);
+  // electronegativity bars (period 2)
+  const EN=[['Li',1.0],['Be',1.6],['B',2.0],['C',2.6],['N',3.0],['O',3.4],['F',4.0]];
+  const bars=EN.map(([sy,v],i)=>{const g=new THREE.Group();g.position.set(-9+i*3,-6.3,0);s.add(g);const h=v*2.2;const c=new THREE.Color().setHSL(0.6-i*0.1,0.75,0.6);
+    const b=new THREE.Mesh(G.box,toon('#'+c.getHexString()));b.scale.set(1.8,h,1.8);b.position.y=h/2;g.add(b);const a=atom(sy,0.75);a.position.y=h+0.8;g.add(a);g.userData.h=h;return g;});
+  const enArrow=arrow3(V3(-10,4.6,0),V3(10,4.6,0),0.14,'#ff6fae');s.add(enArrow);
+  // covalent row
+  const CX=34;const mols=[];
+  const mk=(sym,r,n,x,d)=>{const g=new THREE.Group();g.position.set(x,0,0);s.add(g);const a=atom(sym,r),b=atom(sym,r);a.position.x=-d/2;b.position.x=d/2;g.add(a,b);bond(g,a.position,b.position,0.09,'#ffffff',n);
+    for(let i=0;i<n;i++){const p=sharedPair();p.position.set(0,(i-(n-1)/2)*0.55,0.75);p.rotation.z=Math.PI/2;g.add(p);}mols.push(g);return g;};
+  mk('H',0.75,1,CX-8,1.5);mk('O',1.05,2,CX,2.0);mk('N',1.0,3,CX+8,1.9);
+  // nonpolar vs polar
+  const PX=70;const o2=new THREE.Group();o2.position.set(PX-6,0,0);s.add(o2);const oa=atom('O',1.05),ob=atom('O',1.05);oa.position.x=-1;ob.position.x=1;o2.add(oa,ob);bond(o2,oa.position,ob.position,0.09,'#ffffff',2);
+  const cl1=glow('#7fd8ff',4.6,0.5);cl1.position.z=-0.4;o2.add(cl1);
+  const hw=waterMol({s:2.0});hw.position.set(PX+5,0.6,0);s.add(hw);const cl2=glow('#ff7aa8',3.4,0.55);s.add(cl2);
+  const ep=hw.userData.Hs.map(H=>{const p=sharedPair();hw.add(p);return {p,H};});
+  const tags=[chargeTag('δ−','#d6336c',0.9),chargeTag('δ+','#1f5fbf',0.8),chargeTag('δ+','#1f5fbf',0.8)];tags.forEach(g=>s.add(g));
+  // ionic
+  const IX=104;const Na=bohrAtom('Na',11,12,[2,8,1],{r0:1.25,dr:0.8});Na.position.set(IX-4.6,0,0);s.add(Na);
+  const Cl=bohrAtom('Cl',17,18,[2,8,7],{r0:1.25,dr:0.8});Cl.position.set(IX+4.6,0,0);s.add(Cl);
+  const vE=Na.userData.els[Na.userData.els.length-1];const flyE=vE.e;
+  const lat=new THREE.Group();lat.position.set(IX+16,0,0);s.add(lat);for(let i=0;i<3;i++)for(let j=0;j<3;j++)for(let k=0;k<3;k++){const isNa=(i+j+k)%2===0;const b=ball(isNa?0.42:0.6,isNa?CPK.Na:CPK.Cl);b.position.set((i-1)*1.3,(j-1)*1.3,(k-1)*1.3);lat.add(b);}
+  [[160.4,'pop'],[166.4,'boop'],[172.4,'bling'],[186.6,'pop'],[192.2,'ding'],[198.2,'ding'],[204.2,'ding'],[211,'boop'],[222.4,'whoosh'],[229.2,'bling'],[239,'pop'],[245,'zap'],[250.4,'ding'],[256.4,'boing'],[261.4,'fanfare']].forEach(([a,b])=>evG(a,b));
+  S.labels=[
+    ['CHEMICAL BONDS 🔗',V3(0,8.4,0),160.6,166,'#ff6fae','huge'],
+    ['ELECTRONEGATIVITY increases →',V3(0,5.6,0),166.4,186,'#ff6fae','big hot'],
+    ['decreases going down a column ↓',V3(0,-8,2),172.4,179,'#6a2cff','big'],
+    ['strongest pull!',()=>V3(9,-6.3+bars[6].userData.h+2.2,0),179.2,186,'#2fa34a','big'],
+    ['COVALENT = sharing',V3(CX,4.2,0),186.8,210,'#2fa36b','huge'],
+    ['SINGLE · H–H',V3(CX-8,-2.4,0),192.2,210,'#6b7c93','big'],['DOUBLE · O=O',V3(CX,-2.6,0),198.2,210,'#2f8fff','big'],['TRIPLE · N≡N',V3(CX+8,-2.6,0),204.2,210,'#8a4dff','big'],
+    ['shared pair',V3(CX-8,1.5,0.8),193,198,'#14a8c8'],
+    ['NONPOLAR: shared equally',V3(PX-6,2.9,0),211,238,'#6b7c93','big hot'],
+    ['POLAR: shared unequally',V3(PX+5,3.9,0),216.2,238,'#d6336c','big hot'],
+    ['e⁻ pulled toward O',V3(PX+5,-2.4,1),222.4,229,'#d6336c','big'],
+    ['IONIC = transfer',V3(IX,5.6,0),239,266,'#8a4dff','huge'],
+    ['1 valence e⁻',V3(IX-4.6,-4.4,0),244.2,250,'#9b6bff','big'],['7 valence e⁻',V3(IX+4.6,-4.4,0),244.4,250,'#2fa34a','big'],
+    ['Na⁺ CATION',()=>Na.position.clone().add(V3(0,-3.8,0)),250.4,266,'#9b6bff','big hot'],['Cl⁻ ANION',()=>Cl.position.clone().add(V3(0,-4.4,0)),250.8,266,'#2fa34a','big hot'],
+    ['attraction = IONIC BOND',V3(IX,3.8,0),256.4,261,'#ff6fae','big'],['NaCl crystal (salt)',V3(IX+16,2.9,0),261.4,266,'#8a4dff','big']
+  ];
+  const cam=[K(160,[0,1.5,26],[0,-0.5,0]),K(165.6,[0,1.2,24],[0,-0.6,0]),K(179,[0,1.2,23],[0,-0.6,0]),K(180.6,[5,1,17],[5,-1,0]),K(186,[5,1,17],[5,-1,0]),
+    K(187.4,[CX,1,22],[CX,0,0]),K(191.6,[CX,1,21],[CX,0,0]),K(192.6,[CX-8,0.5,11],[CX-8,0,0]),K(197.6,[CX-8,0.5,11],[CX-8,0,0]),K(198.6,[CX,0.5,12],[CX,0,0]),K(203.6,[CX,0.5,12],[CX,0,0]),K(204.6,[CX+8,0.5,12],[CX+8,0,0]),K(209,[CX+8,0.5,12],[CX+8,0,0]),
+    K(211,[PX-6,0.8,13],[PX-6,0,0]),K(215.6,[PX-6,0.8,12.5],[PX-6,0,0]),K(216.8,[PX+5,0.8,14],[PX+5,0.2,0]),K(237,[PX+5,0.8,13.5],[PX+5,0.2,0]),
+    K(239,[IX,0.8,19],[IX,0,0]),K(260,[IX,0.8,17.5],[IX,0,0]),K(261.6,[IX+8,1.5,28],[IX+8,0,0]),K(266,[IX+8,1.5,27],[IX+8,0,0])];
+  const tmp=V3(0,0,0),tmp2=V3(0,0,0);
+  S.update=(t,rt)=>{
+    bars.forEach((g,i)=>{const k=easeOutBack(seg(t,160.4+i*0.25,161+i*0.25));g.scale.set(1,Math.max(0.001,k),1);g.visible=t<187;});
+    enArrow.visible=t>166.4&&t<187;
+    mols.forEach((g,i)=>{popVis(g,t,186.6+i*0.3,211);g.rotation.y=Math.sin(rt*0.7+i)*0.3;});
+    popVis(o2,t,210.8,239);o2.rotation.y=Math.sin(rt*0.6)*0.25;
+    const kh=popVis(hw,t,216,239,1);const pull=sm(seg(t,222.4,228));
+    ep.forEach(({p,H})=>{p.position.copy(H.position).multiplyScalar(lerp(0.5,0.22,pull));p.position.z=0.6;p.rotation.z=Math.atan2(H.position.y,H.position.x)+Math.PI/2;});
+    hw.updateMatrixWorld(true);cl2.visible=kh>0.1;cl2.position.set(PX+5,0.6+lerp(-0.6,0.4,pull),-0.4);cl2.scale.setScalar(lerp(3.6,2.6,pull));cl2.material.color.set(pull>0.5?'#ff7aa8':'#9fd8ff');
+    tags.forEach((g,i)=>{const k=popScale(t,229.2+i*0.3,239,0.35,0.3);g.visible=k>0.01;if(!g.visible)return;g.scale.set(g.scale.y/g.scale.y*0.9*k*(g.material.userData.aspect||1.4),0.9*k,1);
+      if(i===0)g.position.set(PX+5,0.6+1.6,0.9);else{hw.userData.Hs[i-1].getWorldPosition(tmp);g.position.copy(tmp).add(V3((i===1?-1:1)*0.9,-0.6,0.9));}});
+    const kI=popScale(t,238.8,266,0.45,0.3);[Na,Cl].forEach(a=>{a.visible=kI>0.01;a.scale.setScalar(Math.max(0.001,kI));});
+    Na.userData.spin(rt,0.8);Cl.userData.spin(rt,0.8);
+    const fk=sm(seg(t,245,248.6));const att=sm(seg(t,256.4,259.4));
+    Na.position.x=IX-4.6+att*1.3;Cl.position.x=IX+4.6-att*1.3;
+    if(t>245){Na.updateMatrixWorld(true);Cl.updateMatrixWorld(true);const a=rt*0.3+0.2;const tg=Cl.localToWorld(V3(Math.cos(a)*2.85,Math.sin(a)*2.85,0));Na.worldToLocal(tg);
+      if(fk<1){const st=flyE.position.clone();flyE.position.lerpVectors(st,tg,fk);flyE.position.z+=Math.sin(Math.PI*fk)*2;}else flyE.position.copy(tg);}
+    Na.userData.rings[2].visible=t<249;
+    const kl=popVis(lat,t,261.4,266);lat.rotation.set(rt*0.3,rt*0.5,0);
+    setCam(cam,t);
+  };
+  return globalTime(S,O);
+}
+
+/* ============================================================
+   SCENE: HYDROGEN BONDS (266–340): two molecules, network, polarity
+   ============================================================ */
+function buildHBond(){
+  const S=mkScene('#fff8d6','#dff6ff',0xf4f6e8,'#d8e0a0');const s=S.scene;const O=266;
+  floorDisc(s,'#fff0b8',-7,160,40);
+  const A=waterMol({s:2,charges:true,flash:true}),B=waterMol({s:2,charges:true,flash:true});A.rotation.z=0.66;B.rotation.z=Math.PI/2;s.add(A,B);
+  const hb=hBondDash(9,'#ffb703');s.add(hb);
+  // network
+  const NX=34,net=[];for(let i=0;i<18;i++){const m=waterMol({s:0.85});m.position.set(NX+rr(-6,6),rr(-3.2,3.6),rr(-3,3));m.rotation.set(rr(0,6),rr(0,6),rr(0,6));s.add(m);net.push({m,b:m.position.clone(),r:V3(rr(-0.5,0.5),rr(-0.5,0.5),rr(-0.5,0.5)),ph:rr(0,6)});}
+  const dashes=[];for(let i=0;i<36;i++){const d=hBondDash(6,'#ffb703');s.add(d);dashes.push(d);}
+  // polarity magnet
+  const PX=70;const P=waterMol({s:2.6,charges:true,cloud:true});P.position.set(PX,0.4,0);s.add(P);
+  const neg=glow('#ff5a8a',3.6,0.55),pos=glow('#5a9aff',4.6,0.5);s.add(neg,pos);
+  [[266.6,'pop'],[278.2,'boing'],[281.4,'bling'],[284.4,'ding'],[295,'pop'],[306.2,'blip'],[318.8,'zap'],[330.2,'boop']].forEach(([a,b])=>evG(a,b));
+  const tmp=V3(0,0,0),tmp2=V3(0,0,0);
+  const mid=()=>{A.userData.Hs[1].getWorldPosition(tmp);B.userData.O.getWorldPosition(tmp2);return tmp.clone().lerp(tmp2,0.5).add(V3(0,0.8,0));};
+  S.labels=[
+    ['HYDROGEN BOND 💛',V3(0,5.6,0),266.8,289,'#e0a000','huge'],
+    ['H bonded to O, N or F',V3(-3,-3.4,0.5),272.2,278,'#6b7c93','big'],
+    ['δ+ H attracted to δ− O',mid,281.4,289,'#e0a000','big hot'],
+    ['INTERMOLECULAR: between molecules',V3(0,-4.4,0.5),284.4,294,'#e0a000','big'],
+    ['polar covalent bond (inside)',()=>{A.userData.Hs[0].getWorldPosition(tmp);return tmp.clone().add(V3(-0.6,-0.6,0.5));},289.2,294,'#d6336c','big'],
+    ['hydrogen bond (between)',mid,289.6,294,'#e0a000','big hot'],
+    ['form · break · re-form',V3(NX,6.2,0),306.2,318,'#e0a000','big hot'],
+    ['more STRUCTURED than most liquids',V3(NX,-5,2),300.2,306,'#2f8fff','big'],
+    ['POLAR MOLECULE',V3(PX,5.6,0),318.8,340,'#d6336c','huge'],
+    ['δ− end',V3(PX,3.6,1),324.2,340,'#d6336c','big hot'],['δ+ ends',V3(PX,-3.4,1),324.6,340,'#1f5fbf','big hot']
+  ];
+  const cam=[K(266,[0,0.5,20],[0,0,0]),K(271.6,[0,0.5,18],[0,0,0]),K(284,[0.8,0.4,13],[0.8,0,0]),K(294,[0.8,0.4,13.5],[0.8,0,0]),K(295.4,[NX,1,22],[NX,0.2,0]),K(305.6,[NX-2,1.5,18],[NX,0.2,0]),K(317,[NX+2,1,17],[NX,0.2,0]),K(319,[PX,0.5,15],[PX,0.3,0]),K(340,[PX,0.5,14],[PX,0.3,0])];
+  S.update=(t,rt)=>{
+    const near=sm(seg(t,278.2,281.4));const on=t<295;A.visible=B.visible=on;
+    A.position.set(-2.6,0.6+Math.sin(rt*1.2)*0.08,0);B.position.set(lerp(7.4,3.2,near),0.6+0.3+Math.sin(rt*1.1+1)*0.08,0);
+    const fl=t>281&&t<289.5?0.25+0.2*Math.sin(rt*6):0;setGlow(A.userData.mat,fl,[1,0.8,0.3]);setGlow(B.userData.mat,fl,[1,0.8,0.3]);
+    A.updateMatrixWorld(true);B.updateMatrixWorld(true);A.userData.Hs[1].getWorldPosition(tmp);B.userData.O.getWorldPosition(tmp2);
+    const kd=on?sm(seg(t,281,282)):0;hb.visible=kd>0.01;if(hb.visible){const end=tmp.clone().lerp(tmp2,0.78*kd/1);setDash(hb,tmp,end,0.09);}
+    // network
+    const nv=t>294.4&&t<319;net.forEach((o,i)=>{o.m.visible=nv;if(!nv)return;o.m.position.set(o.b.x+Math.sin(rt*0.9+o.ph)*0.5,o.b.y+Math.cos(rt*0.8+o.ph)*0.4,o.b.z+Math.sin(rt*0.7+o.ph*2)*0.4);
+      o.m.rotation.set(o.m.rotation.x+o.r.x*0.01,o.m.rotation.y+o.r.y*0.01,o.m.rotation.z+o.r.z*0.01);o.m.updateMatrixWorld(true);});
+    let di=0;if(nv){const Hp=V3(0,0,0),Op=V3(0,0,0);net.forEach((a,i)=>a.m.userData.Hs.forEach(H=>{if(di>=dashes.length)return;H.getWorldPosition(Hp);let best=null,bd=2.6;
+      net.forEach((b,j)=>{if(i===j)return;b.m.userData.O.getWorldPosition(Op);const d=Hp.distanceTo(Op);if(d<bd){bd=d;best=Op.clone();}});
+      if(best){const d=dashes[di++];d.visible=true;setDash(d,Hp,Hp.clone().lerp(best,0.72),0.06);}}));}
+    for(;di<dashes.length;di++)dashes[di].visible=false;
+    const kp=popVis(P,t,318.6,340);P.rotation.y=Math.sin(rt*0.7)*0.4;neg.visible=pos.visible=t>324&&kp>0.1;neg.position.set(PX,2.2,-0.6);pos.position.set(PX,-1.8,-0.6);
+    neg.material.opacity=0.45+0.15*Math.sin(rt*4);pos.material.opacity=0.4+0.15*Math.sin(rt*4+2);
+    setCam(cam,t);
+  };
+  return globalTime(S,O);
+}
+
+/* ============================================================
+   SCENE: PLANT WATER (340–412): surface tension, xylem cohesion/adhesion, capillary tubes
+   ============================================================ */
+function buildPlant(){
+  const S=mkScene('#d9f7ff','#effbe6',0xe6f8ee,'#a8d890');const s=S.scene;const O=340;
+  floorDisc(s,'#c9efb0',-7,160,10);
+  // surface tension pond
+  const SX=-18;const surf=new THREE.Mesh(G.box,toon('#59b9ff',{transparent:true,opacity:0.8}));surf.scale.set(14,3,9);surf.position.set(SX,-5.4,0);s.add(surf);
+  const skin=new THREE.Mesh(new THREE.PlaneGeometry(14,9,1,1),toon('#bfe9ff',{transparent:true,opacity:0.55,side:THREE.DoubleSide}));skin.rotation.x=-Math.PI/2;skin.position.set(SX,-3.88,0);s.add(skin);
+  const bug=strider();bug.position.set(SX,-3.85,0);bug.scale.setScalar(1.3);s.add(bug);
+  const dimples=bug.userData.feet.map(f=>{const d=new THREE.Mesh(new THREE.CircleGeometry(0.45,20),basic('#7cc8ff',{transparent:true,opacity:0.8}));d.rotation.x=-Math.PI/2;s.add(d);return {d,f};});
+  const row=[];for(let i=0;i<7;i++){const m=waterMol({s:0.6});m.position.set(SX-5.4+i*1.8,-4.6,3.2);m.rotation.z=i%2?0.5:-0.5;s.add(m);row.push(m);}
+  const rowD=[];for(let i=0;i<6;i++){const d=hBondDash(5);s.add(d);rowD.push(d);}
+  // xylem tube
+  const XR=1.9,XH=16;const tube=new THREE.Mesh(new THREE.CylinderGeometry(XR,XR,XH,40,1,true),toon('#7ccf6a',{transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}));tube.position.y=1;s.add(tube);
+  const hel=[];for(let i=0;i<=160;i++){const a=i/160*Math.PI*2*9;hel.push(V3(Math.cos(a)*XR,-7+i/160*XH,Math.sin(a)*XR));}s.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hel),400,0.1,6),toon('#3d9a3d')));
+  const leaf=lobe(0,10.6,0,4.2,0.5,2.6,'#4cc94c');leaf.rotation.z=0.25;s.add(leaf);
+  const col=[];for(let i=0;i<14;i++){const m=waterMol({s:0.62});s.add(m);col.push({m,y0:-6.5+i*1.12,x:(i%3-1)*0.75,ph:i*1.3});}
+  const cohD=[];for(let i=0;i<13;i++){const d=hBondDash(5);s.add(d);cohD.push(d);}
+  const adhD=[];for(let i=0;i<14;i++){const d=hBondDash(5,'#16a58c');s.add(d);adhD.push(d);}
+  // capillary tubes
+  const CX=20;const dish=new THREE.Mesh(new THREE.CylinderGeometry(5,5,1.4,40),toon('#59b9ff',{transparent:true,opacity:0.7}));dish.position.set(CX,-6.1,0);s.add(dish);
+  const caps=[[0.32,CX-2.6,7],[0.6,CX,4.2],[1.0,CX+2.8,2.1]].map(([r,x,h])=>{const gl=new THREE.Mesh(new THREE.CylinderGeometry(r+0.08,r+0.08,11,24,1,true),toon('#ffffff',{transparent:true,opacity:0.35,side:THREE.DoubleSide,depthWrite:false}));gl.position.set(x,-1,0);s.add(gl);
+    const w=new THREE.Mesh(G.cyl,toon('#2f8fff'));s.add(w);return {r,x,h,w};});
+  [[341,'pop'],[346.2,'blip'],[352.4,'boing'],[359.2,'whoosh'],[367,'pop'],[372.4,'bling'],[389,'pop'],[394.4,'whoosh'],[400.2,'ding']].forEach(([a,b])=>evG(a,b));
+  const tmp=V3(0,0,0),tmp2=V3(0,0,0);
+  S.labels=[
+    ['COHESION: water ↔ water',V3(SX,1.8,0),340.8,352,'#2f8fff','huge'],
+    ['hydrogen bonds hold H₂O together',V3(SX,-6.4,4.4),346.2,352,'#e0a000','big'],
+    ['SURFACE TENSION 🐜',V3(SX,-0.4,0),352.4,359,'#2f8fff','big hot'],
+    ['XYLEM 🌿',V3(0,11.8,0),359.2,412,'#2fa34a','huge'],['cohesion pulls water UP',V3(-3.4,2,1),359.4,366,'#2f8fff','big'],
+    ['ADHESION: water ↔ wall',V3(0,-3.2,2.4),366.8,388,'#16a58c','big hot'],['xylem wall',V3(XR+1.6,4,0),367.4,388,'#3d9a3d','big'],['gravity ↓',V3(-XR-2,-4.6,0),378.2,388,'#6b7c93','big'],
+    ['CAPILLARY ACTION',V3(CX,7.2,0),388.8,412,'#5a7dff','huge'],['adhesion > cohesion',V3(CX,-3.4,3),394.4,412,'#16a58c','big hot'],['narrow tube = higher',V3(CX-2.6,-2.6+7.4,0.6),400.2,412,'#5a7dff','big']
+  ];
+  const cam=[K(340,[SX,2,22],[SX,-3,0]),K(351.6,[SX,1,19],[SX,-3.6,0]),K(352.8,[SX+3,-1.6,12],[SX,-3.8,0]),K(358.6,[SX+3,-1.8,11],[SX,-3.8,0]),K(360.2,[0,2,27],[0,2,0]),K(366,[0,2,26],[0,2,0]),
+    K(367.4,[2,0,15],[0,-0.5,0]),K(377.6,[2,0.5,14],[0,0,0]),K(378.6,[0,1.5,24],[0,1.5,0]),K(388,[0,1.5,24],[0,1.5,0]),K(389.4,[CX,1,22],[CX,0.5,0]),K(399.6,[CX,1,21],[CX,0.5,0]),K(400.6,[CX-2,1,14],[CX-1.5,1,0]),K(412,[CX-2,1,14],[CX-1.5,1,0])];
+  S.update=(t,rt)=>{
+    bug.position.y=-3.85+Math.sin(rt*2)*0.05;bug.rotation.y=Math.sin(rt*0.5)*0.5;bug.updateMatrixWorld(true);
+    dimples.forEach(({d,f})=>{tmp.copy(f);bug.localToWorld(tmp);d.position.set(tmp.x,-3.86,tmp.z);d.visible=t>352;});
+    row.forEach((m,i)=>{m.position.y=-4.6+Math.sin(rt*2+i)*0.12;m.updateMatrixWorld(true);});
+    rowD.forEach((d,i)=>{d.visible=t>346;if(!d.visible)return;row[i].userData.Hs[1].getWorldPosition(tmp);row[i+1].userData.O.getWorldPosition(tmp2);setDash(d,tmp,tmp.clone().lerp(tmp2,0.8),0.06);});
+    const up=t>359?(t-359)*0.45:0;
+    col.forEach((c,i)=>{let y=c.y0+up;y=((y+6.5)%(14*1.12))-6.5;c.m.position.set(c.x+Math.sin(rt+c.ph)*0.15,y,Math.cos(rt*0.8+c.ph)*0.3);c.m.rotation.set(0,rt*0.4+c.ph,Math.sin(rt+c.ph)*0.6);c.m.updateMatrixWorld(true);});
+    const sorted=col.slice().sort((a,b)=>a.m.position.y-b.m.position.y);
+    cohD.forEach((d,i)=>{d.visible=t>346&&t<412;if(!d.visible)return;const a=sorted[i],b=sorted[i+1];if(b.m.position.y-a.m.position.y>2){d.visible=false;return;}a.m.userData.Hs[0].getWorldPosition(tmp);b.m.userData.O.getWorldPosition(tmp2);setDash(d,tmp,tmp.clone().lerp(tmp2,0.8),0.06);});
+    adhD.forEach((d,i)=>{d.visible=t>367;if(!d.visible)return;const c=col[i];c.m.userData.O.getWorldPosition(tmp);const a=Math.atan2(tmp.z,tmp.x);tmp2.set(Math.cos(a)*XR,tmp.y,Math.sin(a)*XR);setDash(d,tmp,tmp2,0.06);});
+    caps.forEach(c=>{const k=sm(seg(t,394.2,400));const top=-5.4+lerp(0.6,c.h,k);c.w.scale.set(c.r,top+5.6,c.r);c.w.position.set(c.x,(top-5.6)/2,0);});
+    setCam(cam,t);
+  };
+  return globalTime(S,O);
+}
+
+/* ============================================================
+   SCENE: HEAT (412–464): specific heat day/night, evaporative cooling
+   ============================================================ */
+function buildHeat(){
+  const S={parts:[],labels:[]};const s=new THREE.Scene();S.scene=s;const O=412;s.background=new THREE.Color('#9fdcff');addLights(s,'#ffffff','#a8c890',0.95,0.8);
+  const DAY=new THREE.Color('#9fdcff'),NIGHT=new THREE.Color('#1c2550');
+  const land=new THREE.Mesh(G.box,toon('#8bc34a'));land.scale.set(16,3,14);land.position.set(-9,-6,0);s.add(land);
+  const lake=new THREE.Mesh(G.box,toon('#2f8fff',{transparent:true,opacity:0.72}));lake.scale.set(16,3,14);lake.position.set(7.4,-6.4,0);s.add(lake);
+  const bed=new THREE.Mesh(G.box,toon('#c9a26b'));bed.scale.set(16,0.6,14);bed.position.set(7.4,-8,0);s.add(bed);
+  const sun=new THREE.Group();sun.add(ball(1.4,null,basic('#ffd23f')));sun.add(glow('#ffe066',6,0.8));s.add(sun);
+  const moon=new THREE.Group();moon.add(ball(1.0,null,basic('#f4f4ff')));moon.add(glow('#c8d0ff',4,0.6));s.add(moon);
+  const thL=thermometer(5);thL.position.set(-9,-3.8,2);s.add(thL);const thW=thermometer(5);thW.position.set(7.4,-3.8,2);s.add(thW);
+  const fishes=[0,1,2].map(i=>{const f=fish(['#ff8a3d','#ffd23f','#ff6fae'][i]);f.scale.setScalar(0.8);s.add(f);return f;});
+  // bond break/form demo
+  const da=waterMol({s:0.9}),db=waterMol({s:0.9});da.rotation.z=0.66;db.rotation.z=Math.PI/2;s.add(da,db);const dd=hBondDash(6);s.add(dd);
+  const heat=[0,1,2].map(()=>{const h=heatSquiggle();h.scale.setScalar(2);s.add(h);return h;});
+  // evaporation
+  const EX=40;const pool=new THREE.Mesh(G.box,toon('#2f8fff',{transparent:true,opacity:0.8}));pool.scale.set(16,4,8);pool.position.set(EX,-6,0);s.add(pool);
+  const ev=[];for(let i=0;i<26;i++){const m=waterMol({s:0.6,flash:true});s.add(m);ev.push({m,x:EX+rr(-7,7),z:rr(-3,3),ph:rr(0,6),fast:i%4===0,t0:446+(i%13)*0.9});}
+  const thE=thermometer(5);thE.position.set(EX+9.6,-4,0);s.add(thE);
+  const leaf=lobe(EX-10,-1,0,2.6,0.25,1.4,'#4cc94c');leaf.rotation.z=-0.3;s.add(leaf);
+  [[412.8,'ding'],[418.4,'zap'],[421.2,'bling'],[424.2,'whoosh'],[430.2,'boop'],[435.2,'ding'],[441,'pop'],[446.4,'whoosh'],[452.2,'pew']].forEach(([a,b])=>evG(a,b));
+  const tmp=V3(0,0,0),tmp2=V3(0,0,0);
+  S.labels=[
+    ['HIGH SPECIFIC HEAT 🌡️',V3(0,7.4,0),412.8,424,'#ff7a2f','huge'],
+    ['break: ABSORBS heat',V3(0,4.6,4),418.4,421.2,'#ff7a2f','big hot'],['form: RELEASES heat',V3(0,4.6,4),421.2,424,'#2fa36b','big hot'],
+    ['land: big swings',V3(-9,2.2,2),424.4,440,'#8a5a2b','big'],['lake: steady',V3(7.4,2.2,2),424.8,440,'#2f8fff','big hot'],
+    ['ocean life stays comfy 🐟',V3(7.4,-3.2,7.4),430.2,435,'#2f8fff','big'],
+    ['EVAPORATIVE COOLING',V3(EX,6.4,0),440.8,464,'#ff6fae','huge'],
+    ['fastest molecules escape as gas',V3(EX,2.8,2),446.4,452,'#ff7a2f','big'],['what stays is cooler ❄️',V3(EX,-2.6,4.4),448.6,458,'#2f8fff','big hot'],
+    ['keeps leaves cool',V3(EX-10,0.8,0),452.4,458,'#2fa34a','big']
+  ];
+  const cam=[K(412,[0,2,30],[0,-1,0]),K(417.6,[0,2,28],[0,-1,0]),K(418.8,[0,4,13],[0,3.2,4]),K(423.6,[0,4,13],[0,3.2,4]),K(425,[-0.8,1.5,30],[-0.8,-1.5,0]),K(429.6,[-0.8,1.5,29],[-0.8,-1.5,0]),K(430.8,[7.4,-3.6,18],[7.4,-5.4,0]),K(434.6,[7.4,-3.6,17],[7.4,-5.4,0]),K(436,[-0.8,1.5,29],[-0.8,-1.5,0]),K(440,[-0.8,1.5,29],[-0.8,-1.5,0]),
+    K(441.4,[EX,1.5,24],[EX,-1,0]),K(451.6,[EX,1.5,23],[EX,-1,0]),K(452.6,[EX-6,1,18],[EX-5,-1,0]),K(458,[EX-6,1,18],[EX-5,-1,0]),K(459.4,[EX,2,25],[EX,-1,0]),K(464,[EX,2,25],[EX,-1,0])];
+  S.update=(t,rt)=>{
+    const cyc=t<424?0.25:0.25+(t-424)/8;const ang=cyc*Math.PI*2;const sy=Math.sin(ang);
+    sun.position.set(Math.cos(ang)*-16,4+sy*8,-14);moon.position.set(Math.cos(ang)*16,4-sy*8,-14);
+    const day=t>440?1:clamp(sy*2+0.5,0,1);s.background.copy(NIGHT).lerp(DAY,day);
+    thL.userData.set(0.5+0.4*Math.sin(ang));thW.userData.set(0.5+0.08*Math.sin(ang-0.6));
+    fishes.forEach((f,i)=>{const a=rt*0.6+i*2.1;f.position.set(7.4+Math.cos(a)*5,-6.4+Math.sin(a*1.7)*0.6,Math.sin(a)*4);f.rotation.y=-a-Math.PI/2;f.visible=t<441;});
+    const dv=t>418&&t<424.2;da.visible=db.visible=dv;
+    if(dv){const brk=t<421.2;const sep=brk?sm(seg(t,418.6,420.4)):1-sm(seg(t,421.4,422.8));da.position.set(-1.6-sep*0.8,3,4);db.position.set(1.7+sep*0.8,3.2,4);da.updateMatrixWorld(true);db.updateMatrixWorld(true);
+      da.userData.Hs[1].getWorldPosition(tmp);db.userData.O.getWorldPosition(tmp2);dd.visible=sep<0.4;if(dd.visible)setDash(dd,tmp,tmp.clone().lerp(tmp2,0.75),0.06);
+      heat.forEach((h,i)=>{h.visible=true;const k=((rt*0.7+i/3)%1);h.position.set(-1+i*1,brk?6-k*2.6:3.6+k*2.6,4);h.material.color.set(brk?'#ff7a2a':'#ff9f1c');});}
+    else{dd.visible=false;heat.forEach(h=>h.visible=false);}
+    let left=0;ev.forEach((o,i)=>{const fly=o.fast&&t>o.t0;const k=fly?(t-o.t0)/3:0;o.m.visible=t>440.4&&(!fly||k<1);
+      o.m.position.set(o.x+Math.sin(rt+o.ph)*0.2,-3.9+Math.sin(rt*3+o.ph)*0.15+k*9,o.z);o.m.rotation.set(rt*(o.fast?2:0.6)+o.ph,rt*0.5,0);
+      setGlow(o.m.userData.mat,o.fast?0.6:(t>448?0.0:0.15),o.fast?[1,0.5,0.1]:[0.3,0.6,1]);if(fly&&k<1)left++;});
+    thE.userData.set(lerp(0.7,0.35,sm(seg(t,446,458))));
+    setCam(cam,t);
+  };
+  return globalTime(S,O);
+}
+
+/* ============================================================
+   SCENE: ICE (464–490): liquid vs crystal, floating ice + fish
+   ============================================================ */
+function buildIce(){
+  const S=mkScene('#7fc4f0','#d6efff',0xc0e2f8,'#a8d0e8');const s=S.scene;const O=464;
+  floorDisc(s,'#bfe3f7',-7,160,20);
+  const liq=[];for(let i=0;i<16;i++){const m=waterMol({s:0.62});m.position.set(-9+rr(-2.6,2.6),rr(-2.4,2.6),rr(-2,2));s.add(m);liq.push({m,b:m.position.clone(),ph:rr(0,6)});}
+  // honeycomb ice (two layers)
+  const ice=new THREE.Group();ice.position.set(8,0.2,0);s.add(ice);const a=1.9;const Os=[];
+  const vtx=[];for(let q=-2;q<=2;q++)for(let r=-2;r<=1;r++){const cx=(q+r*0.5)*a*Math.sqrt(3),cy=r*a*1.5;for(let k=0;k<6;k++){const an=Math.PI/6+k*Math.PI/3;const p=V3(cx+Math.cos(an)*a,cy+Math.sin(an)*a,0);if(Math.abs(p.x)>6.6||Math.abs(p.y)>4.2)continue;if(!vtx.some(v=>v.distanceTo(p)<0.1))vtx.push(p);}}
+  vtx.forEach(p=>{const o=atom('O',0.36,{label:false});o.position.copy(p);ice.add(o);Os.push(p);});
+  const edges=[];vtx.forEach((p,i)=>vtx.forEach((q,j)=>{if(j>i&&p.distanceTo(q)<a*1.05)edges.push([i,j]);}));
+  edges.forEach(([i,j],n)=>{const A=vtx[n%2?i:j],B=vtx[n%2?j:i];const h=A.clone().lerp(B,0.36);const H=atom('H',0.18,{label:false});H.position.copy(h);ice.add(H);ice.add(stick(A,h,0.05,'#ffffff'));const d=hBondDash(5,'#5fb8e0');setDash(d,h,A.clone().lerp(B,0.78),0.06);ice.add(d);});
+  const focus=ice.children.find(c=>c.position&&c.position.distanceTo(vtx[Math.floor(vtx.length/2)])<0.01);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(1.0,0.07,8,40),basic('#ff6fae'));ring.position.copy(vtx[Math.floor(vtx.length/2)]).add(V3(8,0.2,0.3));s.add(ring);
+  // floating ice lake
+  const FX=40;const lake=new THREE.Mesh(G.box,toon('#2f8fff',{transparent:true,opacity:0.75}));lake.scale.set(18,7,8);lake.position.set(FX,-3.6,0);s.add(lake);
+  const sheet=new THREE.Mesh(G.box,toon('#e8f8ff'));sheet.scale.set(18.2,1.1,8.2);sheet.position.set(FX,0.4,0);s.add(sheet);
+  const cracks=[];for(let i=0;i<10;i++)cracks.push(M4(FX+rr(-8,8),0.97,rr(-3.8,3.8),rr(1,2.6),0.04,0.08,0,rr(0,3),0));s.add(instanced(G.box,toon('#a8d8f0'),cracks));
+  const fishes=[0,1,2,3].map(i=>{const f=fish(['#ff8a3d','#ffd23f','#ff6fae','#7cff9f'][i]);s.add(f);return f;});
+  const sn=[];for(let i=0;i<40;i++)sn.push({b:ball(0.1,null,basic('#ffffff')),x:rr(-20,50),z:rr(-6,6),v:rr(0.8,1.6),ph:rr(0,20)});sn.forEach(o=>s.add(o.b));
+  [[464.8,'pop'],[470.2,'blip'],[476.2,'bling'],[482.4,'boing']].forEach(([a,b])=>evG(a,b));
+  S.labels=[
+    ['LIQUID: dense, bonds break',V3(-9,4.6,0),465,482,'#2f8fff','big'],['ICE: open crystal 🧊',V3(8,5.6,0),465.4,482,'#5fb8e0','big hot'],
+    ['too slow to break H-bonds',V3(8,-5.2,1),470.2,476,'#5fb8e0','big'],['4 hydrogen bonds each',()=>ring.position.clone().add(V3(0,1.4,0)),476.2,482,'#ff6fae','big hot'],
+    ['LESS DENSE → FLOATS',V3(FX,3.8,0),482.4,490,'#5fb8e0','huge'],['life survives below 🐠',V3(FX,-6.2,4.4),483.6,490,'#2f8fff','big']
+  ];
+  const cam=[K(464,[0,0.5,26],[0,0,0]),K(475.6,[0,0.5,25],[0,0,0]),K(476.8,[ring.position.x,ring.position.y+0.5,10],[ring.position.x,ring.position.y,0]),K(481.4,[ring.position.x,ring.position.y+0.5,10],[ring.position.x,ring.position.y,0]),K(482.8,[FX,1,24],[FX,-1.5,0]),K(490,[FX,1,23],[FX,-1.5,0])];
+  S.update=(t,rt)=>{
+    liq.forEach((o,i)=>{o.m.position.set(o.b.x+Math.sin(rt*2+o.ph)*0.4,o.b.y+Math.cos(rt*1.7+o.ph)*0.4,o.b.z);o.m.rotation.set(rt*1.2+o.ph,rt*0.9,o.ph);});
+    ice.rotation.y=Math.sin(rt*0.3)*0.15;ring.visible=t>476;ring.scale.setScalar(1+0.08*Math.sin(rt*5));
+    fishes.forEach((f,i)=>{const a=rt*0.5+i*1.6;f.position.set(FX+Math.cos(a)*6.5,-3.8+Math.sin(a*1.3+i)*1.4,Math.sin(a)*2.6);f.rotation.y=-a-Math.PI/2;});
+    sn.forEach(o=>{o.b.position.set(o.x+Math.sin(rt+o.ph)*0.4,12-((rt*o.v+o.ph)%20),o.z);});
+    setCam(cam,t);
+  };
+  return globalTime(S,O);
+}
+
+/* ============================================================
+   SCENE: SOLVENT (490–562): beaker, sugar + H-bonds, NaCl hydration shells
+   ============================================================ */
+function hydrate(ion,n,toward,R){const shell=[];for(let i=0;i<n;i++){const y=1-(i+0.5)/n*2,rad=Math.sqrt(1-y*y),a=i*2.399963;const dir=V3(Math.cos(a)*rad,y,Math.sin(a)*rad).normalize();
+  const w=waterMol({s:0.55});w.position.copy(dir.clone().multiplyScalar(R));w.quaternion.setFromUnitVectors(toward==='O'?V3(0,1,0):V3(0,-1,0),dir.clone().negate());ion.add(w);shell.push(w);}return shell;}
+function buildSolvent(){
+  const S=mkScene('#f3ecff','#e6f7ff',0xeef0ff,'#c8c0e8');const s=S.scene;const O=490;
+  labFloor(s);
+  const bk=new THREE.Mesh(new THREE.CylinderGeometry(4.2,4.2,8,40,1,true),toon('#ffffff',{transparent:true,opacity:0.3,side:THREE.DoubleSide,depthWrite:false}));bk.position.set(0,-2,0);s.add(bk);
+  const wat=new THREE.Mesh(new THREE.CylinderGeometry(4.05,4.05,6,40),toon('#7cc8ff',{transparent:true,opacity:0.35,depthWrite:false}));wat.position.set(0,-3,0);s.add(wat);
+  const bw=[];for(let i=0;i<16;i++){const m=waterMol({s:0.5});s.add(m);bw.push({m,a:rr(0,6.28),r:rr(0.8,3.4),y:rr(-5.5,-0.6),ph:rr(0,6)});}
+  const sug=sugarMol(0.75);s.add(sug);const bits=[];for(let i=0;i<10;i++){const b=sugarSprite(0.6);s.add(b);bits.push({b,a:rr(0,6.28),r:rr(0.6,3.4),y:rr(-5.5,-0.8)});}
+  // like dissolves like
+  const LX=24;const big=sugarMol(1.7);big.position.set(LX,0.5,0);s.add(big);
+  const lw=big.userData.OH.map((p,i)=>{const w=waterMol({s:0.7});s.add(w);const dir=p.clone().normalize();return {w,p,dir,d:hBondDash(5)};});lw.forEach(o=>s.add(o.d));
+  // NaCl
+  const NX=50;const crys=new THREE.Group();crys.position.set(NX-5,0,0);s.add(crys);const ions=[];
+  for(let i=0;i<3;i++)for(let j=0;j<3;j++)for(let k=0;k<2;k++){const isNa=(i+j+k)%2===0;const b=ionBall(isNa?'Na':'Cl',isNa?'⁺':'⁻',isNa?0.42:0.6);b.position.set((i-1)*1.35,(j-1)*1.35,(k-0.5)*1.35);crys.add(b);ions.push({b,isNa,home:b.position.clone()});}
+  const NaI=ionBall('Na','⁺',0.7);s.add(NaI);const ClI=ionBall('Cl','⁻',0.95);s.add(ClI);
+  hydrate(NaI,6,'O',1.75);hydrate(ClI,6,'H',2.15);
+  [[490.8,'pop'],[496.2,'boop'],[497,'whoosh'],[502.2,'ding'],[508.2,'bling'],[515,'pop'],[526.2,'bling'],[537,'pop'],[542.2,'boing'],[548.2,'boing'],[554.2,'fanfare']].forEach(([a,b])=>evG(a,b));
+  const tmp=V3(0,0,0);
+  S.labels=[
+    ['VERSATILE SOLVENT 💧',V3(0,5.4,0),490.8,514,'#8a4dff','huge'],
+    ['SOLUTION: homogeneous mix',V3(0,2.9,0),496.2,514,'#2fa36b','big'],['SOLVENT: water',V3(-4.6,-1.4,3),502.2,514,'#2f8fff','big hot'],['SOLUTE: sugar',V3(4.4,-0.6,3),502.6,514,'#8a4dff','big hot'],
+    ['LIKE DISSOLVES LIKE',V3(LX,5.6,0),514.8,536,'#8a4dff','huge'],['lots of O and H',V3(LX,-3.6,1),520.2,526,'#ff3b3b','big'],['hydrogen bonds 💛',V3(LX+3.2,2.6,1),526.2,536,'#e0a000','big hot'],
+    ['NaCl crystal',V3(NX-5,3,0),537,548,'#8a4dff','big'],
+    ['Na⁺ surrounded by OXYGEN',V3(NX+1.6,4.4,0),542.2,562,'#9b6bff','big hot'],['Cl⁻ surrounded by HYDROGEN',V3(NX+7.8,-4.4,0),548.2,562,'#2fa34a','big hot']
+  ];
+  const cam=[K(490,[0,1,20],[0,-1,0]),K(495.6,[0,1,19],[0,-1,0]),K(507.6,[0,0.5,16],[0,-1.5,0]),K(514,[0,0.5,16],[0,-1.5,0]),K(515.4,[LX,1,16],[LX,0.5,0]),K(536,[LX,1,14],[LX,0.5,0]),
+    K(537.4,[NX,0.5,20],[NX,0,0]),K(541.6,[NX,0.5,20],[NX,0,0]),K(542.6,[NX+1.6,1,12],[NX+1.6,1.2,0]),K(547.6,[NX+1.6,1,12],[NX+1.6,1.2,0]),K(548.6,[NX+7.6,-1,13],[NX+7.6,-1.4,0]),K(553.6,[NX+7.6,-1,13],[NX+7.6,-1.4,0]),K(555,[NX+1,0.5,22],[NX+1,0,0]),K(562,[NX+1,0.5,21],[NX+1,0,0])];
+  S.update=(t,rt)=>{
+    bw.forEach(o=>{const a=o.a+rt*0.4;o.m.position.set(Math.cos(a)*o.r,o.y+Math.sin(rt+o.ph)*0.2,Math.sin(a)*o.r);o.m.rotation.set(rt+o.ph,rt*0.7,0);});
+    const drop=sm(seg(t,496.6,499));const dis=sm(seg(t,504,512));
+    sug.visible=t>496.4&&dis<0.98;sug.position.set(0,lerp(5,-2.6,drop),0.5);sug.scale.setScalar(Math.max(0.001,1-dis));sug.rotation.set(rt*0.6,rt*0.8,0);
+    bits.forEach(o=>{o.b.visible=dis>0.05;const a=o.a+rt*0.3;const r=o.r*dis;o.b.position.set(Math.cos(a)*r,lerp(-2.6,o.y,dis),Math.sin(a)*r);o.b.material.opacity=1;});
+    big.rotation.y=Math.sin(rt*0.5)*0.3;big.updateMatrixWorld(true);
+    lw.forEach((o,i)=>{const k=sm(seg(t,520.4+i*0.35,523+i*0.35));const tgt=big.localToWorld(o.p.clone());const dir=tgt.clone().sub(big.position).normalize();
+      const pos=tgt.clone().add(dir.clone().multiplyScalar(lerp(7,1.6,k)));o.w.position.copy(pos);o.w.visible=t>520;o.w.quaternion.setFromUnitVectors(V3(0,-1,0),dir.clone().negate());o.w.rotateY(rt*0.5);
+      o.d.visible=t>526&&k>0.98;if(o.d.visible){o.w.updateMatrixWorld(true);o.w.userData.Hs[0].getWorldPosition(tmp);setDash(o.d,tmp,tmp.clone().lerp(tgt,0.75),0.07);}});
+    crys.rotation.y=Math.sin(rt*0.4)*0.3;
+    ions.forEach((o,i)=>{const k=sm(seg(t,542+i*0.6,546+i*0.6));o.b.position.copy(o.home).add(o.home.clone().normalize().multiplyScalar(k*6));o.b.visible=k<0.99;});
+    const kN=popVis(NaI,t,542,562);NaI.position.set(NX+1.6,1.2+Math.sin(rt)*0.15,0);NaI.rotation.y=rt*0.4;
+    popVis(ClI,t,548,562);ClI.position.set(NX+7.6,-1.4+Math.sin(rt+1)*0.15,0);ClI.rotation.y=-rt*0.4;
+    setCam(cam,t);
+  };
+  return globalTime(S,O);
+}
+
+/* ============================================================
+   SCENE: TOGETHER (562–588) + FINALE (588–614)
+   ============================================================ */
+function buildTogether(fin){
+  const S=mkScene(fin?'#ffd9ec':'#e8fbff',fin?'#dcecff':'#fff6dc',0xf0eef6,'#c8d8c8');const s=S.scene;const O=fin?588:562;
+  const W=waterMol({s:2.6,charges:true,cloud:true,flash:true});s.add(W);
+  const items=[['COHESION','#2f8fff'],['ADHESION','#16a58c'],['CAPILLARY ACTION','#5a7dff'],['HIGH SPECIFIC HEAT','#ff7a2f'],['EVAPORATIVE COOLING','#ff6fae'],['FLOATING ICE','#5fb8e0'],['VERSATILE SOLVENT','#8a4dff']];
+  const bs=items.map(([tx,c])=>{const b=badge(tx,c,'#fff',0.85);s.add(b);return b;});
+  const ds=items.map(()=>{const d=hBondDash(10);s.add(d);return d;});
+  const dancers=[];if(fin)for(let i=0;i<12;i++){const m=waterMol({s:0.9});s.add(m);dancers.push({m,a:i/12*Math.PI*2});}
+  const conf=fin?confettiIn(s):null;
+  if(!fin)[[562.8,'pop'],[568.2,'bling'],[574.2,'ding'],[581.2,'fanfare']].forEach(([a,b])=>evG(a,b));
+  S.labels=fin?[]:[['POLARITY',V3(0,4.6,0),562.8,588,'#d6336c','huge'],['→ HYDROGEN BONDS 💛',V3(0,-4.2,0),568.2,588,'#e0a000','big hot']];
+  S.update=(t,rt)=>{
+    W.rotation.y=Math.sin(rt*0.6)*0.5;bobY(W,0.3,rt,0.2,1.4);setGlow(W.userData.mat,0.15+0.1*Math.sin(rt*3));
+    bs.forEach((b,i)=>{const show=fin||t>574.2+i*0.6;const k=fin?1:easeOutBack(seg(t,574.2+i*0.6,574.8+i*0.6));b.visible=show&&k>0.01;const a=i/items.length*Math.PI*2+rt*0.15;
+      b.position.set(Math.cos(a)*7.4,Math.sin(a)*4.4+0.3,Math.sin(a*2)*0.6);const sc=b.material.userData.aspect;b.scale.set(0.85*sc*Math.max(k,0.001),0.85*Math.max(k,0.001),1);
+      const d=ds[i];d.visible=b.visible&&!fin;if(d.visible)setDash(d,V3(0,0.3,0),b.position.clone().multiplyScalar(0.7),0.07);});
+    dancers.forEach((o,i)=>{const a=o.a+rt*0.5;o.m.position.set(Math.cos(a)*12,Math.sin(a)*6-1+Math.abs(Math.sin(rt*3.4+i))*0.8,-3);o.m.rotation.set(0,rt*2+i,Math.sin(rt*3+i)*0.5);});
+    if(conf)conf(t-O,rt);
+    const cx=fin?-4:0;camera.position.set(cx+Math.sin(rt*0.22)*3,0.8+Math.sin(rt*0.35)*0.4,fin?26:21);camera.lookAt(cx,0,0);
+  };
+  return globalTime(S,O);
+}
+
+/* ============================================================
+   PIP — the pixel-leaf mascot (overlay scene)
+   ============================================================ */
+function buildPip(){
+  const V=0.36,D=V*2.4,fz=D/2+0.035;
+  const root=new THREE.Group(),body=new THREE.Group();root.add(body);
+  body.add(voxels(leafCells(true),V,D));
+  const K='#161616',W='#ffffff',DK='#1d6b2c';
+  const flat=(list,col,z=fz,thick=0.07,pivot)=>{
+    const pr=pivot?pivot[0]:8,pc=pivot?pivot[1]:7;
+    const cells=list.map(([r,c,cc])=>({x:c-pc,y:pr-r,color:cc||col}));
+    const w=new THREE.Group();w.position.set((pc-7)*V,(8-pr)*V,z);w.add(voxels(cells,V,thick));body.add(w);return w;
+  };
+  const eyeL=flat([[8,4,W],[8,5],[9,4],[9,5]],K,fz,0.07,[8.5,4.5]);
+  const eyeR=flat([[8,9,W],[8,10],[9,9],[9,10]],K,fz,0.07,[8.5,9.5]);
+  const happy=flat([[9,3],[8,4],[9,5],[9,9],[8,10],[9,11]],K);
+  flat([[10,2],[10,3],[10,11],[10,12]],'#ff8fb1');
+  const smile=flat([[11,5],[12,6],[12,7],[12,8],[11,9]],K);
+  const open=flat([[11,6],[11,7],[11,8],[12,6],[12,7,'#ff5a6e'],[12,8],[13,7]],K);
+  const shades=flat([[8,3],[8,4,'#7fe7ff'],[8,5],[8,6],[9,3],[9,4],[9,5],[9,6],[8,7],[8,8],[8,9,'#7fe7ff'],[8,10],[8,11],[9,8],[9,9],[9,10],[9,11],[8,2],[8,12]],'#111111',fz+0.08,0.1);
+  const arm=(side)=>{const g=new THREE.Group();g.position.set(side*7.5*V,-2*V,0);
+    g.add(voxels([{x:side*0.5,y:0,color:DK},{x:side*1.5,y:0,color:DK},{x:side*2.5,y:0,color:DK},{x:side*2.5,y:1,color:'#4cc94c'}],V,V));body.add(g);return g;};
+  const armL=arm(-1),armR=arm(1);
+  const leg=(side)=>{const g=new THREE.Group();g.position.set(side*2*V,-8.5*V,0);
+    g.add(voxels([{x:0,y:-0.5,color:DK},{x:0,y:-1.5,color:DK},{x:side,y:-1.5,color:DK}],V,V*1.4));body.add(g);return g;};
+  const legL=leg(-1),legR=leg(1);
+  const hat=(rows)=>{const cells=[];rows.forEach(([r,c0,c1,col])=>{for(let c=c0;c<=c1;c++)cells.push({x:c-7,y:8-r,color:col});});const g=voxels(cells,V,D*0.9);body.add(g);return g;};
+  const explorer=hat([[-1,3,11,'#c79a4f'],[-2,5,9,'#7a4f24'],[-3,5,9,'#e2bd72'],[-4,6,8,'#e2bd72']]);
+  const chef=hat([[-1,5,9,'#e3e3e3'],[-2,4,10,'#ffffff'],[-3,4,10,'#ffffff'],[-4,5,9,'#ffffff'],[-5,6,8,'#f4f4f4']]);
+  const party=hat([[-1,5,9,'#ff6fae'],[-2,6,8,'#ffd23f'],[-3,6,8,'#ff6fae'],[-4,7,7,'#ffd23f'],[-5,7,7,'#ffffff'],[-6,6,8,'#ffffff']]);
+  const O='#ff9a1f',L='#c8f8ff';
+  const goggles=flat([[8,2,'#333'],[8,3,O],[8,4,L],[8,5,L],[8,6,O],[9,3,O],[9,4,L],[9,5,L],[9,6,O],[8,7,O],[8,8,O],[8,9,L],[8,10,L],[8,11,O],[9,8,O],[9,9,L],[9,10,L],[9,11,O],[8,12,'#333']],O,fz+0.08,0.1);
+  const straw=hat([[-1,1,13,'#f0cf6e'],[-2,4,10,'#e0483e'],[-3,4,10,'#f0cf6e'],[-4,5,9,'#e6c260']]);
+  const band=(()=>{const cells=[];for(let c=1;c<=13;c++)cells.push({x:c-7,y:2,color:c%4===0?'#ffffff':'#ff3b5c'});cells.push({x:7,y:2,color:'#ff3b5c'},{x:8,y:1,color:'#ff3b5c'});const g=voxels(cells,V,D*1.15);body.add(g);return g;})();
+  return {root,body,band,eyeL,eyeR,happy,smile,open,shades,goggles,armL,armR,legL,legR,explorer,chef,party,straw,V};
+}
+/* ============================================================
+   AUDIO (tiny chiptune synth)
+   ============================================================ */
+let actx=null,master,musicG,sfxG,noiseBuf;
+function ensureAudio(){
+  if(actx){if(actx.state==='suspended')actx.resume();return;}
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+  actx=new AC();master=actx.createGain();master.gain.value=0.7;master.connect(actx.destination);
+  musicG=actx.createGain();musicG.gain.value=musicOn?0.38:0;musicG.connect(master);sfxG=actx.createGain();sfxG.gain.value=soundOn?0.8:0;sfxG.connect(master);
+  noiseBuf=actx.createBuffer(1,actx.sampleRate,actx.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+}
+const mtof=m=>440*Math.pow(2,(m-69)/12);
+function tone(freq,when,dur,type='square',gain=0.2,dest,slideTo){
+  if(!actx)return;const o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.setValueAtTime(freq,when);
+  if(slideTo)o.frequency.exponentialRampToValueAtTime(slideTo,when+dur);
+  g.gain.setValueAtTime(0.0001,when);g.gain.exponentialRampToValueAtTime(gain,when+0.012);g.gain.exponentialRampToValueAtTime(0.0001,when+dur);
+  o.connect(g);g.connect(dest||sfxG);o.start(when);o.stop(when+dur+0.03);
+}
+function noise(when,dur,gain,dest,hp=3000,sweepTo){
+  if(!actx)return;const src=actx.createBufferSource();src.buffer=noiseBuf;const f=actx.createBiquadFilter();f.type=sweepTo?'bandpass':'highpass';f.frequency.setValueAtTime(hp,when);
+  if(sweepTo)f.frequency.exponentialRampToValueAtTime(sweepTo,when+dur);
+  const g=actx.createGain();g.gain.setValueAtTime(0.0001,when);g.gain.exponentialRampToValueAtTime(gain,when+(sweepTo?dur*0.5:0.005));g.gain.exponentialRampToValueAtTime(0.0001,when+dur);
+  src.connect(f);f.connect(g);g.connect(dest||sfxG);src.start(when);src.stop(when+dur+0.05);
+}
+const SFX={
+  pew:w=>tone(1300,w,0.09,'sine',0.06,null,2600),
+  pop:w=>tone(320,w,0.14,'sine',0.35,null,980),
+  ding:w=>{tone(1047,w,0.12,'square',0.06);tone(1568,w+0.07,0.2,'square',0.06);},
+  bling:w=>{tone(880,w,0.14,'triangle',0.22,null,1760);tone(1320,w+0.07,0.18,'triangle',0.16);},
+  chomp:w=>{tone(220,w,0.13,'square',0.1,null,80);noise(w,0.08,0.12,null,1200);},
+  boop:w=>tone(660,w,0.08,'triangle',0.12,null,440),
+  zap:w=>{tone(1800,w,0.35,'square',0.08,null,200);noise(w,0.2,0.1,null,2500);},
+  whoosh:w=>noise(w,0.75,0.35,null,300,4000),
+  boing:w=>tone(200,w,0.3,'sine',0.3,null,700),
+  fanfare:w=>{[523,659,784,1047].forEach((f,i)=>tone(f,w+i*0.09,0.22,'square',0.08));tone(1047,w+0.36,0.55,'triangle',0.22);},
+  blip:w=>tone(480+Math.random()*420,w,0.045,'square',0.03),
+  rewind:w=>{tone(1400,w,0.5,'square',0.06,null,180);tone(1100,w+0.12,0.4,'square',0.05,null,160);noise(w,0.5,0.15,null,4000,300);},
+  buzz:w=>{tone(140,w,0.32,'sawtooth',0.12);tone(150,w+0.02,0.32,'square',0.06);},
+  correct:w=>{tone(784,w,0.12,'square',0.07);tone(1175,w+0.09,0.22,'square',0.07);},
+  wrong:w=>{tone(220,w,0.18,'square',0.08,null,160);tone(180,w+0.14,0.28,'square',0.08,null,120);}
+};
+const BPM=120,STEP=60/BPM/2;
+const CHORDS=[[60,64,67,72],[57,60,64,69],[53,57,60,65],[55,59,62,67]];
+const ARP=[0,1,2,3,2,1,2,3];
+const MEL=[72,-1,76,-1,79,76,72,-1,74,-1,72,-1,69,-1,72,-1,69,-1,72,-1,77,76,74,-1,74,76,74,71,67,-1,-1,-1];
+let seqIdx=0,seqTime=0;
+function seqReset(){if(!actx)return;seqTime=actx.currentTime+0.06;}
+function playStep(i,when){
+  const bar=Math.floor(i/8)%4,st=i%8,ch=CHORDS[bar];
+  const lively=t<30||t>FIN0;
+  tone(mtof(ch[ARP[st]]+12),when,STEP*0.85,'square',lively?0.045:0.03,musicG);
+  if(st%2===0)tone(mtof(ch[0]-24+(st===4?12:0)),when,STEP*1.6,'triangle',0.2,musicG);
+  if(st%2===1)noise(when,0.04,0.025,musicG,7000);
+  if(lively){const m=MEL[i%32];if(m>0)tone(mtof(m),when,STEP*1.7,'square',0.055,musicG);}
+}
+function seqPump(){
+  if(!actx||!playing||!musicOn)return;
+  if(seqTime<actx.currentTime-0.2)seqReset();
+  while(seqTime<actx.currentTime+0.15){playStep(seqIdx,seqTime);seqIdx++;seqTime+=STEP;}
+}
+/* ============================================================
+   SCHEDULE: which scene plays when (each scene runs on its own local clock)
+   ============================================================ */
+const SCHED=[[0,'intro'],[80,'ptable'],[108,'bohr'],[160,'bonds'],[266,'hbond'],[340,'plant'],[412,'heat'],[464,'ice'],[490,'solvent'],[562,'together'],[588,'finale']];
+const CUTS=[[80,'ELEMENTS!'],[108,'ZOOM IN!'],[160,'BOND TIME!'],[266,'STICKY!'],[340,'GO WITH THE FLOW!'],[412,'HEAT WAVE!'],[464,'BRRR!'],[490,'DISSOLVE!'],[562,'ALL TOGETHER!'],[588,'TA-DA!']];
+const T0={};SCHED.forEach(([a,k])=>{T0[k]=a;});
+const schedAt=t=>{let k=SCHED[0][1];for(const [a,n] of SCHED)if(t>=a)k=n;return k;};
+
+/* ============================================================
+   STATE / UI
+   ============================================================ */
+let t=0,rt=0,playing=false,started=false,soundOn=true,musicOn=true,last=performance.now(),dragging=false,speed=1,infoOpen=innerWidth>=900,quizOpen=false,menuOpen=false;
+const SPEEDS=[0.75,1,1.25,1.5,2];
+const SC={};let pip,ovScene,ovCam;
+const $=id=>document.getElementById(id);
+const bubble=$('bubble'),say=$('say'),card=$('card'),fin=$('final'),wipe=$('wipe'),wipeText=$('wipeText'),info=$('info');
+const LABELS=[];
+function addLabel(sc,html,pos,t0,t1,color,cls=''){
+  const el=document.createElement('div');el.className='lbl '+cls;el.innerHTML=html;el.style.setProperty('--c',color);$('labels').appendChild(el);
+  LABELS.push({el,sc,pos:typeof pos==='function'?pos:()=>pos,t0,t1});
+}
+function updateLabels(active){
+  const W=innerWidth,H=innerHeight;
+  for(const L of LABELS){
+    let op=0;if(L.sc===active&&started)op=Math.min(seg(t,L.t0,L.t0+0.35),1-seg(t,L.t1-0.3,L.t1));
+    if(op<=0.01){if(L.el.style.visibility!=='hidden')L.el.style.visibility='hidden';continue;}
+    const v=L.pos().clone().project(camera);
+    if(v.z>1||Math.abs(v.x)>1.15||Math.abs(v.y)>1.15){L.el.style.visibility='hidden';continue;}
+    L.el.style.visibility='visible';L.el.style.opacity=op.toFixed(3);
+    L.el.style.transform=`translate(${((v.x*0.5+0.5)*W).toFixed(1)}px,${((-v.y*0.5+0.5)*H).toFixed(1)}px) translate(-50%,-100%) translateY(-10px) scale(${(0.85+0.15*op).toFixed(3)})`;
+  }
+}
+const fmt=s=>{s=Math.max(0,Math.floor(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+const chapterAt=t=>{let ci=0;CHAPTERS.forEach((c,i)=>{if(t>=c.t)ci=i;});return ci;};
+const chEnd=i=>i<CHAPTERS.length-1?CHAPTERS[i+1].t:TOTAL;
+
+function pipLayout(){
+  const halfH=40*Math.tan(THREE.MathUtils.degToRad(ovCam.fov/2)),halfW=halfH*ovCam.aspect,u=2*halfH/innerHeight,narrow=ovCam.aspect<0.95;
+  const sc=narrow?0.42:0.58;
+  return {
+    intro:{x:narrow?0:-halfW*0.45,y:narrow?-halfH*0.3:-1.4,s:narrow?0.75:1},
+    corner:{x:-halfW+3.7*sc+14*u,y:-halfH+(narrow?78:74)*u+3.9*sc,s:sc},
+    fin:{x:narrow?0:-halfW*0.5,y:narrow?-halfH*0.42:-1.6,s:narrow?0.7:1.05}
+  };
+}
+const FIN0=588;
+const PIP_JUMPS=[55,107,159,237,265,293,339,411,489,561,586];
+const PIP_SWEAT=[[452,458]],PIP_SHIVER=[[464.8,470]];
+const PIP_OUTFIT=on=>({explorer:on(30,108),goggles:on(108,340),straw:on(340,412),shades:on(412,452)||on(458,464),band:on(490,FIN0)});
+let lastChars=-1,lastCap=null;
+function updatePip(){
+  const L=pipLayout();const k1=sm(seg(t,28.6,30.3)),k2=sm(seg(t,FIN0+0.4,FIN0+1.6));
+  let x=lerp(L.intro.x,L.corner.x,k1),y=lerp(L.intro.y,L.corner.y,k1),sc=lerp(L.intro.s,L.corner.s,k1);
+  x=lerp(x,L.fin.x,k2);y=lerp(y,L.fin.y,k2);sc=lerp(sc,L.fin.s,k2);
+  let hop=0,happy=false;
+  const jump=(a,d,h)=>{if(t>=a&&t<=a+d){hop=Math.max(hop,Math.sin(Math.PI*(t-a)/d)*h);happy=true;}};
+  if(started){jump(0.4,0.7,2.2);PIP_JUMPS.forEach(j=>jump(j,0.55,j===PIP_JUMPS[PIP_JUMPS.length-1]?1.6:1.4));
+    if(t>=FIN0+0.8){hop=Math.abs(Math.sin(rt*3.4))*1.4;happy=true;}}
+  pip.root.position.set(x,y+hop*sc,0);pip.root.scale.setScalar(sc);
+  const sweat=started&&PIP_SWEAT.some(([a,b])=>t>=a&&t<b),shiv=started&&PIP_SHIVER.some(([a,b])=>t>=a&&t<b);
+  pip.drops.forEach((d,i)=>{d.visible=sweat;if(sweat){const k=(rt*0.9+i/3)%1;d.position.set((i===1?-1:1)*(4.6+i*0.4)*pip.V,(4.5-k*7)*pip.V,pip.V*1.3);}});
+  if(shiv)pip.root.position.x+=Math.sin(rt*70)*0.07*sc;
+  const br=Math.sin(rt*5)*0.035;pip.body.scale.set(1-br,1+br,1);
+  pip.body.rotation.y=lerp(0.22,0.42,k1)*(1-k2)+k2*Math.sin(rt*2.2)*0.55;
+  pip.body.rotation.z=Math.sin(rt*2)*0.04;
+  const blink=(rt%3.4)<0.13;
+  pip.eyeL.visible=pip.eyeR.visible=!happy;pip.happy.visible=happy;pip.eyeL.scale.y=pip.eyeR.scale.y=blink?0.12:1;
+  const cap=started?CAPS.find(c=>t>=c[0]&&t<c[1]):null;
+  const typing=cap&&(t-cap[0])*40<cap[2].length+2;
+  const mo=(typing&&playing&&Math.floor(rt*9)%2===0)||(happy&&started);
+  pip.open.visible=mo;pip.smile.visible=!mo;
+  const fin_=t>FIN0+0.8;
+  const waving=!started||(t>0.4&&t<4)||fin_;
+  pip.armR.rotation.z=waving?0.9+Math.sin(rt*11)*0.45:(k1>0.5?0.75+Math.sin(rt*3)*0.08:-0.5+Math.sin(rt*2)*0.05);
+  pip.armL.rotation.z=fin_?-(0.9+Math.sin(rt*11+1)*0.45):0.5+Math.sin(rt*2+1)*0.05;
+  const run=false;
+  const dance=fin_?Math.sin(rt*6.8)*0.3:run?Math.sin(rt*12)*0.45:0;pip.legL.rotation.z=dance;pip.legR.rotation.z=-dance;
+  const on=(a,b)=>started&&t>=a&&t<b;
+  const fit=PIP_OUTFIT(on);['explorer','straw','goggles','chef','shades','band'].forEach(k=>{pip[k].visible=!!fit[k];});pip.party.visible=t>=FIN0;
+  if(pip.goggles.visible||pip.shades.visible){pip.eyeL.visible=pip.eyeR.visible=false;pip.happy.visible=false;}
+  if(cap){
+    if(cap!==lastCap){lastCap=cap;lastChars=-1;}
+    const chars=Array.from(cap[2]);const n=Math.min(chars.length,Math.floor((t-cap[0])*40));
+    if(n!==lastChars){say.textContent=chars.slice(0,n).join('');
+      if(playing&&soundOn&&actx&&n>lastChars&&n%3===0&&n<chars.length)SFX.blip(actx.currentTime);lastChars=n;}
+    pip.root.updateMatrixWorld(true);
+    const p=pip.body.localToWorld(V3(3*pip.V,9.6*pip.V,0)).project(ovCam);
+    const W=innerWidth,H=innerHeight,bw=bubble.offsetWidth,bh=bubble.offsetHeight;
+    let left=(p.x*0.5+0.5)*W-16,top=(-p.y*0.5+0.5)*H-bh-16;
+    left=clamp(left,10,W-bw-10);top=clamp(top,64,H-bh-80);
+    const pop=Math.min(easeOutBack(seg(t,cap[0],cap[0]+0.3)),sm(1-seg(t,cap[1]-0.2,cap[1])));
+    bubble.style.opacity=clamp(pop,0,1).toFixed(3);bubble.style.transform=`translate(${left.toFixed(1)}px,${top.toFixed(1)}px) scale(${Math.max(0,pop).toFixed(3)})`;
+  }else{bubble.style.opacity=0;lastCap=null;}
+}
+
+let shownInfo=-1,shownCard=null,viewOff=0;
+const FINAL_AT=FIN0+14;
+function updateHUD(){
+  let w=0,wi=0;CUTS.forEach(([c],i)=>{const v=1-Math.abs(t-c)/0.5;if(v>w){w=v;wi=i;}});w=sm(w);
+  wipe.style.opacity=w.toFixed(3);if(w>0.01){wipeText.textContent=CUTS[wi][1];wipeText.style.transform=`rotate(-6deg) scale(${(0.6+0.6*w).toFixed(3)})`;}
+  const ci=chapterAt(t),C=CHAPTERS[ci];
+  if($('chName').textContent!==C.name){$('chName').textContent=C.name;$('chNum').textContent=(ci+1)+'/'+CHAPTERS.length;$('chStage').textContent=PARTS[C.p][0];
+    document.querySelectorAll('#menu button').forEach((b,i)=>b.classList.toggle('cur',i===ci));}
+  const cd=started?CARDS.find(c=>t>=c.a&&t<c.b):null;
+  if(cd!==shownCard){shownCard=cd;if(cd)card.innerHTML=cd.html;}
+  const e=cd?popScale(t,cd.a,cd.b,0.35,0.3):0;card.style.opacity=clamp(e,0,1);card.style.transform=`translateX(-50%) scale(${Math.max(0,e).toFixed(3)})`;
+  const f=started?easeOutBack(seg(t,FINAL_AT,FINAL_AT+0.5)):0;fin.style.opacity=clamp(f,0,1);fin.style.pointerEvents=f>0.5?'auto':'none';
+  fin.style.transform=(innerWidth<=760?'translate(50%,0)':'translateY(-50%)')+` scale(${Math.max(0,f).toFixed(3)})`;
+  const crowded=e>0.05&&innerWidth<1300;
+  const showInfo=started&&infoOpen&&t<FINAL_AT-0.2&&!crowded&&!menuOpen;
+  if(ci!==shownInfo){shownInfo=ci;info.innerHTML=`<div class="kick">CHAPTER ${ci+1} OF ${CHAPTERS.length} · ${PARTS[C.p][0].toUpperCase()}</div>`+INFO[ci];}
+  info.classList.toggle('on',showInfo);
+  $('infoBtn').classList.toggle('off',!infoOpen);
+  const stats=$('stats');
+  if(stats){const key=schedAt(t),S=SC[key];const html=S.stats?S.stats(t-T0[key]):'';if(stats.innerHTML!==html)stats.innerHTML=html;}
+  const target=(showInfo&&innerWidth>=900)?Math.min(info.offsetWidth/4,100):0;viewOff+=(target-viewOff)*0.08;
+  if(Math.abs(viewOff)<0.5){if(camera.view&&camera.view.enabled){camera.clearViewOffset();}}else camera.setViewOffset(innerWidth,innerHeight,viewOff,0,innerWidth,innerHeight);
+  const pct=t/TOTAL*100;$('fill').style.width=pct+'%';$('knob').style.left=pct+'%';
+  $('time').textContent=fmt(t)+' / '+fmt(TOTAL);
+}
+const ANS={1:'Oxygen atom',2:'Hydrogen atom',3:'Partial negative charge (δ−)',4:'Partial positive charge (δ+)',5:'Polar covalent bond',6:'Hydrogen bond',7:'Nucleus',8:'Proton',9:'Neutron',10:'Electron',11:'Valence shell',12:'Cation',13:'Anion',14:'Solvent',15:'Cohesion',16:'Adhesion'};
+const BANK=Object.values(ANS).slice().sort((a,b)=>a.localeCompare(b));
+const NBL=Object.keys(ANS).length;
+const DIAG_NOTE='Top left: two water molecules. Bottom left: a Bohr model of lithium. Top right: salt dissolving in water. Bottom right: water moving up a xylem tube.';
+const DIAG=(()=>{
+  const F='font-family="Nunito,sans-serif"';
+  const wat=(x,y,rot,s=1)=>`<g transform="translate(${x},${y}) rotate(${rot}) scale(${s})"><line x1="0" y1="0" x2="-34" y2="30" stroke="#8a8a8a" stroke-width="6"/><line x1="0" y1="0" x2="34" y2="30" stroke="#8a8a8a" stroke-width="6"/><circle cx="0" cy="0" r="20" fill="#ff3b3b" stroke="#b81e1e" stroke-width="2.5"/><circle cx="-34" cy="30" r="12" fill="#fff" stroke="#8a9a9a" stroke-width="2.5"/><circle cx="34" cy="30" r="12" fill="#fff" stroke="#8a9a9a" stroke-width="2.5"/></g>`;
+  const mini=(x,y,rot)=>wat(x,y,rot,0.45);
+  let nuc='';[[0,0,1],[12,-7,0],[-11,-8,1],[9,11,0],[-10,10,0],[2,-14,1],[-1,14,0]].forEach(([dx,dy,p])=>{nuc+=`<circle cx="${110+dx}" cy="${410+dy}" r="9.5" fill="${p?'#ff4d5e':'#a9b3c4'}" stroke="#333" stroke-width="1.2"/>`;});
+  const el=(cx,cy,R,a)=>`<circle cx="${(cx+R*Math.cos(a)).toFixed(1)}" cy="${(cy+R*Math.sin(a)).toFixed(1)}" r="7.5" fill="#30c6e6" stroke="#0a7a96" stroke-width="2"/>`;
+  let shell=`<circle cx="110" cy="410" r="50" fill="none" stroke="#9fb0d0" stroke-width="2.5"/><circle cx="110" cy="410" r="92" fill="none" stroke="#e0a000" stroke-width="3" stroke-dasharray="7 5"/>`+el(110,410,50,0.4)+el(110,410,50,3.54)+el(110,410,92,-0.6);
+  let shellsNa='';for(let i=0;i<6;i++){const a=i/6*Math.PI*2;shellsNa+=mini(560+Math.cos(a)*62,120+Math.sin(a)*62,(a*180/Math.PI)+90+180);}
+  let shellsCl='';for(let i=0;i<6;i++){const a=i/6*Math.PI*2;shellsCl+=mini(740+Math.cos(a)*70,130+Math.sin(a)*70,(a*180/Math.PI)+90);}
+  let xy='';for(let i=0;i<6;i++){xy+=wat(650,500-i*36,i%2?-18:14,0.42);}
+  const marks=[[1,68,68],[2,68,228],[3,186,52],[4,200,206],[5,40,146],[6,234,182],[7,54,362],[8,44,470],[9,176,478],[10,246,336],[11,34,300],[12,520,40],[13,826,40],[14,466,212],[15,560,330],[16,762,330]];
+  return `<svg viewBox="0 0 860 540" role="img" aria-label="Diagram with 16 numbered blanks: water molecules, a Bohr model, salt dissolving and a xylem tube">
+<rect x="16" y="16" width="410" height="244" rx="18" fill="#fff8d6" stroke="#e8d48a" stroke-width="3"/>
+<rect x="16" y="272" width="410" height="252" rx="18" fill="#1c2a55" stroke="#3a4a8a" stroke-width="3"/>
+<rect x="438" y="16" width="408" height="244" rx="18" fill="#eef3ff" stroke="#c0c8f0" stroke-width="3"/>
+<rect x="438" y="272" width="408" height="252" rx="18" fill="#effbe6" stroke="#bfe3a8" stroke-width="3"/>
+${wat(120,120,-41.4,1.3)}${wat(300,120,-90,1.3)}
+<line x1="196" y1="120" x2="272" y2="120" stroke="#ffb703" stroke-width="5" stroke-dasharray="7 6"/>
+<text x="140" y="86" font-size="19" font-weight="900" fill="#d6336c" ${F}>δ−</text><text x="170" y="160" font-size="19" font-weight="900" fill="#1f5fbf" ${F}>δ+</text>
+<line x1="80" y1="80" x2="104" y2="104" stroke="#16351f" stroke-width="2.5"/><line x1="78" y1="216" x2="102" y2="190" stroke="#16351f" stroke-width="2.5"/><line x1="56" y1="146" x2="110" y2="150" stroke="#16351f" stroke-width="2.5"/>
+<line x1="176" y1="64" x2="160" y2="80" stroke="#16351f" stroke-width="2.5"/><line x1="196" y1="192" x2="186" y2="166" stroke="#16351f" stroke-width="2.5"/><line x1="234" y1="166" x2="234" y2="126" stroke="#16351f" stroke-width="2.5"/>
+<text x="330" y="236" text-anchor="middle" font-size="13" font-weight="800" fill="#16351f" ${F}>two water molecules</text>
+${shell}${nuc}
+<text x="300" y="400" text-anchor="middle" font-size="24" font-weight="900" fill="#fff" ${F}>Lithium</text><text x="300" y="428" text-anchor="middle" font-size="14" font-weight="800" fill="#cfd8ff" ${F}>3 protons · 4 neutrons</text><text x="300" y="448" text-anchor="middle" font-size="14" font-weight="800" fill="#cfd8ff" ${F}>3 electrons</text>
+<line x1="64" y1="372" x2="96" y2="402" stroke="#fff" stroke-width="2.5"/><line x1="56" y1="458" x2="100" y2="416" stroke="#fff" stroke-width="2.5"/><line x1="166" y1="466" x2="121" y2="424" stroke="#fff" stroke-width="2.5"/><line x1="232" y1="340" x2="190" y2="356" stroke="#fff" stroke-width="2.5"/><line x1="40" y1="316" x2="52" y2="340" stroke="#fff" stroke-width="2.5"/>
+${shellsNa}${shellsCl}
+<circle cx="560" cy="120" r="26" fill="#9b6bff" stroke="#6a2cff" stroke-width="3"/><text x="560" y="127" text-anchor="middle" font-size="16" font-weight="900" fill="#fff" ${F}>Na⁺</text>
+<circle cx="740" cy="130" r="34" fill="#3fd26b" stroke="#1f8f4c" stroke-width="3"/><text x="740" y="137" text-anchor="middle" font-size="17" font-weight="900" fill="#16351f" ${F}>Cl⁻</text>
+<line x1="530" y1="52" x2="550" y2="94" stroke="#16351f" stroke-width="2.5"/><line x1="814" y1="52" x2="770" y2="104" stroke="#16351f" stroke-width="2.5"/><line x1="482" y1="200" x2="512" y2="168" stroke="#16351f" stroke-width="2.5"/>
+<rect x="608" y="290" width="84" height="230" rx="10" fill="#dff7d0" stroke="#3d9a3d" stroke-width="5"/>
+${xy}
+<line x1="650" y1="470" x2="650" y2="446" stroke="#ffb703" stroke-width="4" stroke-dasharray="5 4"/><line x1="650" y1="398" x2="650" y2="374" stroke="#ffb703" stroke-width="4" stroke-dasharray="5 4"/>
+<line x1="668" y1="420" x2="692" y2="420" stroke="#16a58c" stroke-width="4" stroke-dasharray="5 4"/><line x1="664" y1="350" x2="692" y2="350" stroke="#16a58c" stroke-width="4" stroke-dasharray="5 4"/>
+<line x1="574" y1="342" x2="642" y2="388" stroke="#16351f" stroke-width="2.5"/><line x1="748" y1="342" x2="694" y2="350" stroke="#16351f" stroke-width="2.5"/>
+<text x="760" y="460" font-size="14" font-weight="800" fill="#2c7a35" ${F}>xylem wall</text><text x="760" y="490" font-size="14" font-weight="800" fill="#2c7a35" ${F}>water moves ↑</text>
+${marks.map(([n,x,y])=>`<g class="mk" data-n="${n}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="16" fill="#1d6b2c" stroke="#fff" stroke-width="3"/><text x="${x}" y="${y+5}" text-anchor="middle" font-size="15" font-weight="900" fill="#fff" ${F}>${n}</text></g>`).join('')}
+</svg>`;})();
+const MCQ=[
+ ['Which best defines matter?',['Anything that takes up space and has mass','Only living things','A substance that cannot be broken down','Energy stored in bonds'],'Rocks, metals, oils, gases and organisms are all matter.',1],
+ ['An element is…',['A substance that cannot be broken down into other substances by chemical reactions','Two or more elements in a fixed ratio','Anything with mass','A charged atom'],'92 elements occur in nature.',1],
+ ['Which of these is a compound?',['NaCl','O','Na','He'],'A compound is two or more different elements combined in a fixed ratio.',1],
+ ['Which four elements make up about 96% of living matter?',['Carbon, hydrogen, oxygen, nitrogen','Carbon, sodium, chlorine, iron','Oxygen, helium, neon, argon','Hydrogen, calcium, iron, iodine'],'Remember CHON (or HONC).',2],
+ ['Trace elements are…',['Required by an organism in very small quantities','Never needed by living things','The four elements that make up 96% of life','Elements made only in labs'],'They are essential, just in tiny amounts.',2],
+ ['The atomic number of an element is the number of…',['Protons','Neutrons','Protons + neutrons','Electron shells'],'Carbon\'s atomic number, 6, means 6 protons.',3],
+ ['Atomic mass is…',['Protons plus neutrons, averaged over all isotopes','The number of electrons','The number of protons only','The number of shells'],'Carbon\'s atomic mass is about 12.01.',3],
+ ['Elements in the same COLUMN (group) of the periodic table have the same…',['Number of valence electrons','Number of electron shells','Atomic mass','Number of neutrons'],'Group 1 elements all have 1 valence electron.',3],
+ ['Elements in the same ROW (period) have the same…',['Total number of electron shells','Number of valence electrons','Number of protons','Electronegativity'],'Period 2 elements have 2 shells.',3],
+ ['In a Bohr model, how many electrons can the 1st, 2nd and 3rd shells hold?',['2, 8, 18','8, 8, 8','2, 2, 8','1, 2, 3'],'Each shell is a different energy level with its own capacity.',4],
+ ['Lithium has 3 protons. How many electrons and how many valence electrons does a neutral lithium atom have?',['3 electrons, 1 valence electron','3 electrons, 3 valence electrons','1 electron, 3 valence electrons','6 electrons, 2 valence electrons'],'2 electrons fill the 1st shell; 1 sits in the 2nd (valence) shell.',4],
+ ['A Lewis dot model shows…',['Only the valence electrons, as dots around the element symbol','Every electron on every shell','Only protons and neutrons','Energy levels in color'],'It is a simplified Bohr diagram.',5],
+ ['Why do atoms form chemical bonds?',['Atoms with incomplete valence shells interact to become more stable','To lose all their protons','Because they have full valence shells','To become new elements'],'Elements "want" a full valence shell.',5],
+ ['A chemical bond is an attraction between two atoms resulting from…',['Sharing or transferring valence electrons','Sharing protons','Swapping nuclei','Losing neutrons'],'Covalent bonds share; ionic bonds transfer.',6],
+ ['Electronegativity is…',['An atom\'s ability to attract electrons to itself','The number of protons','The mass of an atom','The number of shells'],'O, N and F are very electronegative.',6],
+ ['On the periodic table, electronegativity generally…',['Increases across a row and decreases down a column','Decreases across a row and increases down a column','Is the same for all elements','Only depends on atomic mass'],'That is why fluorine is the most electronegative.',6],
+ ['A double covalent bond has…',['2 pairs of shared electrons','2 shared electrons total','1 pair of shared electrons','3 pairs of shared electrons'],'O=O is a double bond.',7],
+ ['N₂ (N≡N) contains a…',['Triple bond: 3 shared pairs','Single bond','Ionic bond','Hydrogen bond'],'Three pairs of electrons are shared.',7],
+ ['In a nonpolar covalent bond, electrons are…',['Shared equally','Shared unequally','Transferred','Not involved'],'O₂: two identical atoms pull equally.',8],
+ ['Why is the O–H bond in water polar?',['Oxygen is more electronegative, so it pulls the shared electrons closer','Hydrogen is more electronegative than oxygen','The electrons are transferred to hydrogen','Water is an ionic compound'],'Unequal sharing gives O a δ− charge and H a δ+ charge.',8],
+ ['In a water molecule, which atom has a partial negative charge?',['Oxygen','Each hydrogen','Both hydrogens equally','None of them'],'Electrons spend more time near the oxygen.',8],
+ ['An ionic bond is…',['The attraction between oppositely charged ions','Equal sharing of electrons','A bond between two water molecules','A bond inside the nucleus'],'Electron transfer forms the ions; their attraction is the bond.',9],
+ ['When sodium gives its valence electron to chlorine, sodium becomes a(n)…',['Cation (Na⁺)','Anion (Na⁻)','Neutral atom','Isotope'],'Losing a negative electron leaves it positive.',9],
+ ['An anion is…',['A negatively charged ion','A positively charged ion','A neutral molecule','A shared pair of electrons'],'Cl⁻ is an anion.',9],
+ ['A hydrogen bond forms when…',['A δ+ hydrogen in one polar molecule is attracted to an electronegative atom in another molecule','Two hydrogen atoms share electrons equally','An electron is transferred between ions','Protons are shared between nuclei'],'Hydrogen bonds are intermolecular (between molecules).',10],
+ ['Hydrogen bonds usually involve H bonded to which atoms?',['O, N or F','C, H or He','Na, K or Li','Fe, Zn or I'],'These atoms are very electronegative.',10],
+ ['In diagrams, hydrogen bonds between water molecules are usually shown as…',['Dashed lines','Solid double lines','Arrows','Plus signs'],'Solid lines are covalent bonds inside a molecule.',10],
+ ['Which is true about hydrogen bonds in liquid water?',['They form, break and re-form with great frequency','They never break','They are stronger than covalent bonds','They only form in ice'],'They make water more structured than most liquids.',11],
+ ['Which quality of water most directly contributes to its unique properties?',['Its polarity, which allows hydrogen bonding','Its color','Its high mass','Its ionic bonds'],'Polarity → hydrogen bonds → all the properties.',12],
+ ['Cohesion is the attraction of…',['Molecules for other molecules of the same kind','Molecules for different kinds of molecules','Ions for electrons','Water for oil'],'Water sticks to water, thanks to hydrogen bonds.',13],
+ ['Surface tension (like a bug walking on water) is a result of…',['Cohesion','Adhesion only','Ionic bonding','Evaporative cooling'],'Cohesion lets the surface resist an external force.',13],
+ ['Adhesion is…',['The clinging of one molecule to a different molecule','Water sticking to water','Water freezing','Water evaporating'],'In plants, water clings to xylem cell walls.',14],
+ ['Capillary action occurs when…',['Adhesion is greater than cohesion','Cohesion is greater than adhesion','Water freezes','There is no surface tension'],'Water climbs the walls and pulls the rest upward.',15],
+ ['Water has a high specific heat because…',['Heat must be absorbed to break hydrogen bonds and is released when they form','Water molecules are nonpolar','Water has no hydrogen bonds','Water is an ionic compound'],'That lets water resist changes in temperature.',16],
+ ['Which is an effect of water\'s high specific heat?',['Large lakes moderate air temperature by absorbing heat in the day and releasing it at night','Ice floats','Salt dissolves in water','Water climbs up thin tubes'],'It also stabilizes ocean temperatures and body temperatures.',16],
+ ['Sweating cools you down because…',['The fastest-moving water molecules evaporate, carrying heat away','Water is nonpolar','Water has low heat of vaporization','Sweat freezes on your skin'],'This is evaporative cooling.',17],
+ ['Why does ice float?',['Hydrogen bonds hold water in an open crystal, so ice is less dense than liquid water','Ice is denser than liquid water','Ice has no hydrogen bonds','Air gets trapped in ice cubes only'],'As water solidifies it expands.',18],
+ ['In ice, how many hydrogen bonds can one water molecule make with its neighbors?',['Four','One','Two','Eight'],'Each molecule bonds to four neighbors in the crystal.',18],
+ ['Which property of water most helps marine life survive cold winters?',['Ice floats, insulating the water below','Water dissolves salt','Water has adhesion','Water is a gas at room temperature'],'If ice sank, lakes could freeze solid from the bottom up.',18],
+ ['In sugar water, the solute is ___ and the solvent is ___.',['sugar; water','water; sugar','sugar water; sugar','water; sugar water'],'The solvent dissolves; the solute gets dissolved.',19],
+ ['"Like dissolves like" means…',['Polar substances dissolve in polar solvents like water','Only identical molecules mix','Nonpolar substances dissolve best in water','Ions only dissolve in oil'],'Water hydrogen bonds with sugars and proteins rich in O and H.',20],
+ ['When NaCl dissolves, water molecules arrange around Na⁺ with their…',['Oxygen (δ−) side facing the ion','Hydrogen (δ+) side facing the ion','Random orientation','Nothing: Na⁺ does not interact with water'],'Opposites attract: δ− oxygen ↔ positive ion.',21],
+ ['Around a Cl⁻ ion, water molecules point their…',['Hydrogens (δ+) toward the ion','Oxygens (δ−) toward the ion','Neutrons toward the ion','Lone pairs toward the ion'],'δ+ hydrogens are attracted to the negative ion.',21],
+ ['Which property list best explains why "water is essential to all life"?',['Cohesion, high specific heat, and being a versatile solvent','Being nonpolar, nonreactive and dense as ice','Being an ionic compound','Having no hydrogen bonds'],'Polarity and hydrogen bonds give water its life-supporting properties.',22]
+];
+const FRQS=[
+ {title:'Practice FRQ #1: Water is essential to all life',prompt:'Describe THREE properties of water to justify the following statement: "Water is essential to all life."',
+  parts:[['a','Describe one property of water and how it supports life.','<b>Cohesion:</b> water molecules stick to each other through <b>hydrogen bonds</b>. Cohesion (with adhesion) lets water be pulled <b>up the xylem</b> of plants against gravity, delivering water and nutrients to leaves.'],
+   ['b','Describe a second property of water and how it supports life.','<b>High specific heat:</b> heat must be absorbed to break hydrogen bonds, so water <b>resists temperature change</b>. This <b>stabilizes ocean and lake temperatures</b> for marine life and helps organisms (mostly water) keep a stable internal temperature.'],
+   ['c','Describe a third property of water and how it supports life.','<b>Versatile solvent:</b> water is <b>polar</b>, so it dissolves ions and polar molecules (like sugars). The chemical reactions of life happen <b>in solution</b>. (Other good answers: floating ice insulates lakes; evaporative cooling prevents overheating; adhesion/capillary action.)']]},
+ {title:'Practice FRQ #2: Hydrogen bonds in ethanoic acid',prompt:'Two molecules of ethanoic acid (CH₃COOH) can pair up. Each molecule has a –COOH group: a carbon double-bonded to one oxygen (C=O) and single-bonded to an –OH group. In the pair, the –OH hydrogen of each molecule lines up with the C=O oxygen of the other molecule.',
+  parts:[['a','Identify the hydrogen bonds that form between the two molecules.','There are <b>two hydrogen bonds</b>. Each one forms between the <b>hydrogen of one molecule\'s –OH group</b> and the <b>C=O oxygen of the other molecule</b>. They are drawn as <b>dashed lines</b> because they are attractions <b>between molecules</b>, not covalent bonds.'],
+   ['b','Discuss the partial charges associated with these hydrogen bonds.','The O–H bond is <b>polar covalent</b>: oxygen is more <b>electronegative</b>, so it pulls the shared electrons closer. The <b>hydrogens have a partial positive charge (δ+)</b> and the <b>oxygens have a partial negative charge (δ−)</b>. The δ+ hydrogen is attracted to the δ− oxygen of the other molecule.']]},
+ {title:'Practice FRQ #3: Concept check',prompt:'Potassium chloride (KCl) is an ionic compound made of K⁺ and Cl⁻ ions. Answer the questions about how KCl and water interact, and about ice.',
+  parts:[['a','Describe what happens when KCl is mixed with water. (Sketch it: which part of each water molecule faces each ion?)','KCl <b>dissolves</b>. Water is polar: the <b>partially negative oxygen</b> of water is attracted to the <b>positive K⁺</b>, and the <b>partially positive hydrogens</b> are attracted to the <b>negative Cl⁻</b>. Water molecules surround each ion and pull the ions apart, so KCl is the <b>solute</b> and water is the <b>solvent</b>.'],
+   ['b','Identify one property of water that contributes to the suitability of the environment for marine life.','<b>Floating ice</b> (ice is less dense, so it insulates the water below) or <b>high specific heat</b> (ocean temperatures stay stable). Either is supported by hydrogen bonding.'],
+   ['c','Predict one disruption that would occur in the environment if ice were MORE dense than water.','Ice would <b>sink</b>. Lakes and oceans could <b>freeze from the bottom up</b> and possibly solid, with no insulating ice layer on top, so <b>aquatic organisms could not survive</b> the winter.']]}
+];
+
+let qTab='d',qIdx=0,qScore=0,qAnswered=false,qOrder=[],qMissed=[];
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function openQuiz(tab){quizOpen=true;if(playing)setPlaying(false);$('quiz').classList.add('on');menuOpen=false;$('menu').classList.remove('on');renderQuiz(tab||qTab);ensureAudio();}
+function closeQuiz(){quizOpen=false;$('quiz').classList.remove('on');}
+function renderQuiz(tab){qTab=tab;$('tabD').classList.toggle('on',tab==='d');$('tabM').classList.toggle('on',tab==='m');$('tabF').classList.toggle('on',tab==='f');const body=$('qbody');
+  if(tab==='d'){
+    const opts=['<option value="">choose…</option>'].concat(BANK.map(b=>`<option>${b}</option>`)).join('');
+    body.innerHTML=`<div class="diag"><div>${DIAG}</div><div><div class="blanks">${Object.keys(ANS).map(n=>`<label class="blank" id="bl${n}"><b>${n}</b><select id="sel${n}" data-n="${n}" aria-label="Blank ${n}">${opts}</select></label>`).join('')}</div>
+      <div class="qbtns"><button class="bigbtn g" id="chk">✔ CHECK</button><button class="bigbtn" id="shw">SHOW ANSWERS</button><button class="bigbtn y" id="rst">RESET</button><span class="score" id="dscore"></span></div>
+      <p class="qnote">${DIAG_NOTE} Click a number on the diagram to jump to its blank.</p></div></div>`;
+    body.querySelectorAll('.mk').forEach(m=>m.addEventListener('click',()=>{const s=body.querySelector(`select[data-n="${m.dataset.n}"]`);s.focus();}));
+    $('chk').onclick=()=>checkDiag(false);$('shw').onclick=()=>checkDiag(true);$('rst').onclick=()=>renderQuiz('d');
+  }else if(tab==='m'){
+    if(!qOrder.length){qOrder=MCQ.map((q,i)=>({i,opts:shuffle(q[1].map((o,k)=>({o,ok:k===0})))}));qIdx=0;qScore=0;qMissed=[];}
+    renderQ();
+  }else{
+    body.innerHTML=`<div class="frq">${FRQS.map((F,fi)=>`<div class="fq"><div class="qn">${F.title.toUpperCase()}</div><p class="prompt">${F.prompt}</p>
+      ${F.parts.map(([l,q,a],pi)=>`<div class="fpart"><p class="fqq"><b>(${l})</b> ${q}</p><textarea id="frq${fi}${l}" aria-label="Your answer to part ${l}" placeholder="Type your answer, then compare…"></textarea><button class="bigbtn y sm" data-a="a${fi}${pi}">SHOW MODEL ANSWER</button><div class="ans" id="a${fi}${pi}">✅ ${a}</div></div>`).join('')}</div>`).join('')}
+      <p class="qnote">Model answers are written to match your notes. Check that yours names the key terms in bold.</p></div>`;
+    body.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const el=$(b.dataset.a);const on=!el.classList.contains('on');el.classList.toggle('on',on);b.textContent=on?'HIDE MODEL ANSWER':'SHOW MODEL ANSWER';if(on&&soundOn&&actx)SFX.bling(actx.currentTime);});
+  }
+}
+function checkDiag(reveal){
+  let ok=0;$('qbody').querySelectorAll('select').forEach(s=>{const n=s.dataset.n;if(reveal)s.value=ANS[n];const good=s.value===ANS[n];
+    $('bl'+n).classList.toggle('ok',good);$('bl'+n).classList.toggle('no',!good&&s.value!=='');if(good)ok++;
+    const mk=$('qbody').querySelector(`.mk[data-n="${n}"] circle`);if(mk)mk.setAttribute('fill',good?'#2fb36a':(s.value?'#ff5a5a':'#1d6b2c'));});
+  $('dscore').textContent=reveal?'ANSWERS SHOWN':`SCORE: ${ok} / ${NBL}${ok===NBL?' 🎉':''}`;
+  if(!reveal&&soundOn&&actx){(ok===NBL?SFX.fanfare:ok>=NBL-4?SFX.correct:SFX.wrong)(actx.currentTime);}
+}
+function renderQ(){
+  const body=$('qbody');
+  if(qIdx>=qOrder.length){const pct=Math.round(qScore/qOrder.length*100);
+    body.innerHTML=`<div class="mcq"><div class="qn">ALL DONE!</div><h3>You got ${qScore} / ${qOrder.length} (${pct}%) ${pct>=90?'🏆':pct>=75?'🌟':'💪'}</h3>
+     ${qMissed.length?`<p style="font-weight:800">Review these:</p>`+qMissed.map(i=>`<button class="opt" data-ch="${MCQ[i][3]}">↺ ${MCQ[i][0]}<br><small style="opacity:.7">▶ watch: ${CHAPTERS[MCQ[i][3]].name}</small></button>`).join(''):'<p style="font-weight:800">Perfect score! You are SO ready. 💚</p>'}
+     <div class="qbtns"><button class="bigbtn g" id="again">↺ TRY AGAIN (shuffled)</button></div></div>`;
+    $('again').onclick=()=>{qOrder=[];renderQuiz('m');};
+    body.querySelectorAll('[data-ch]').forEach(b=>b.onclick=()=>{closeQuiz();seek(CHAPTERS[+b.dataset.ch].t+0.6);setPlaying(true);});
+    if(soundOn&&actx)SFX.fanfare(actx.currentTime);return;}
+  const Q=qOrder[qIdx],q=MCQ[Q.i];qAnswered=false;
+  body.innerHTML=`<div class="mcq"><div class="pbar"><div style="width:${qIdx/qOrder.length*100}%"></div></div><div class="qn">QUESTION ${qIdx+1} OF ${qOrder.length} · SCORE ${qScore}</div><h3>${q[0]}</h3>
+    ${Q.opts.map((o,k)=>`<button class="opt" data-k="${k}">${String.fromCharCode(65+k)}. ${o.o}</button>`).join('')}
+    <div class="explain" id="exp"></div><div class="qbtns" id="qnav" style="display:none"><button class="bigbtn g" id="nxt">NEXT ➜</button><button class="bigbtn y" id="watch">▶ WATCH THIS PART</button></div></div>`;
+  body.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{if(qAnswered)return;qAnswered=true;const k=+b.dataset.k,good=Q.opts[k].ok;
+    body.querySelectorAll('.opt').forEach((bb,kk)=>{bb.disabled=true;if(Q.opts[kk].ok)bb.classList.add('ok');});if(!good){b.classList.add('no');qMissed.push(Q.i);}else qScore++;
+    const ex=$('exp');ex.innerHTML=(good?'✅ <b>Correct!</b> ':'❌ <b>Not quite.</b> ')+q[2];ex.classList.add('on');$('qnav').style.display='flex';
+    if(soundOn&&actx)(good?SFX.correct:SFX.wrong)(actx.currentTime);
+    $('nxt').onclick=()=>{qIdx++;renderQ();};$('watch').onclick=()=>{closeQuiz();seek(CHAPTERS[q[3]].t+0.6);setPlaying(true);};});
+}
+
+/* ============================================================
+   MAIN
+   ============================================================ */
+function build(key,fn){const t0=T0[key];EVMAP=lt=>lt+t0;const S=fn();EVMAP=null;S.t0=t0;SC[key]=S;
+  (S.labels||[]).forEach(([h,p,a,b,c,cls])=>addLabel(key,h,p,t0+a,t0+b,c,cls||''));return S;}
+function init(){
+  build('intro',buildIntro);build('ptable',buildPTable);build('bohr',buildBohr);build('bonds',buildBonds);build('hbond',buildHBond);build('plant',buildPlant);
+  build('heat',buildHeat);build('ice',buildIce);build('solvent',buildSolvent);build('together',()=>buildTogether(false));build('finale',()=>buildTogether(true));
+  ovScene=new THREE.Scene();ovCam=new THREE.PerspectiveCamera(30,innerWidth/innerHeight,0.1,100);ovCam.position.z=40;
+  ovScene.add(new THREE.HemisphereLight('#ffffff','#88aa88',0.6));const dl=new THREE.DirectionalLight('#ffffff',0.55);dl.position.set(5,8,10);ovScene.add(dl);
+  pip=buildPip();ovScene.add(pip.root);
+  pip.drops=[0,1,2].map(()=>{const d=new THREE.Mesh(G.sphere,toon('#6ec8ff'));d.scale.set(0.24,0.34,0.24);d.visible=false;pip.body.add(d);return d;});
+  CUTS.forEach(([c])=>ev(c-0.45,'whoosh'));ev(0.4,'boing');ev(FIN0+0.6,'fanfare');
+  EVENTS.sort((a,b)=>a.t-b.t);
+  const track=$('track');CHAPTERS.forEach((c,i)=>{const d=document.createElement('div');d.className='seg';d.style.width=((chEnd(i)-c.t)/TOTAL*100)+'%';const col=new THREE.Color(PARTS[c.p][1]);if(i%2)col.offsetHSL(0,0,-0.06);d.style.background=col.getStyle();track.appendChild(d);});
+  let mh='',lastP=0;CHAPTERS.forEach((c,i)=>{if(c.p!==lastP){mh+=`<h4>${PARTS[c.p][0].toUpperCase()}</h4>`;lastP=c.p;}mh+=`<button data-i="${i}" style="--c:${PARTS[c.p][1]}"><i>${i+1}</i>${c.name}</button>`;});
+  $('menu').innerHTML=mh;$('menu').querySelectorAll('button').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;if(!started)hideStart();seek(CHAPTERS[i].t+(i?0.6:0));setPlaying(true);toggleMenu(false);});
+  $('startList').innerHTML=Object.keys(PARTS).filter(k=>k<6).map(k=>`<li><b>${PARTS[k][0].split('· ')[1]}</b> · ${CHAPTERS.filter(c=>c.p==k).length} chapters</li>`).join('');
+  resize();requestAnimationFrame(frame);
+  const m=location.hash.match(/t=([\d.]+)/);
+  if(m){hideStart();seek(parseFloat(m[1]));}
+  if(/quiz/.test(location.hash)){hideStart();openQuiz(/mcq/.test(location.hash)?'m':/frq/.test(location.hash)?'f':'d');}
+  addEventListener('hashchange',()=>{const h=location.hash.match(/t=([\d.]+)/);if(h){hideStart();closeQuiz();seek(parseFloat(h[1]));}});
+}
+function setPlaying(p){
+  playing=p;$('playBtn').textContent=p?'❚❚':'▶';
+  if(p){if(t>=TOTAL-0.05)t=0;ensureAudio();seqReset();}
+}
+function seek(nt){t=clamp(nt,0,TOTAL);lastChars=-1;}
+function hideStart(){started=true;$('start').style.display='none';}
+function start(){if(started&&playing)return;hideStart();ensureAudio();if(t<=0.01)t=0;setPlaying(true);}
+function jumpChapter(d){const ci=chapterAt(t);let ni=ci+d;if(d<0&&t-CHAPTERS[ci].t>2)ni=ci;ni=clamp(ni,0,CHAPTERS.length-1);seek(CHAPTERS[ni].t+(ni?0.6:0));}
+function toggleMenu(v){menuOpen=v===undefined?!menuOpen:v;$('menu').classList.toggle('on',menuOpen);}
+
+$('go').addEventListener('click',start);
+$('startQuiz').addEventListener('click',()=>{hideStart();openQuiz('d');});
+$('playBtn').addEventListener('click',()=>{if(!started)return start();setPlaying(!playing);});
+$('prevBtn').addEventListener('click',()=>{if(!started)start();jumpChapter(-1);});
+$('nextBtn').addEventListener('click',()=>{if(!started)start();jumpChapter(1);});
+$('menuBtn').addEventListener('click',()=>toggleMenu());
+$('chapter').addEventListener('click',()=>toggleMenu());
+$('replay').addEventListener('click',()=>{seek(0);setPlaying(true);});
+$('quizFinal').addEventListener('click',()=>openQuiz('d'));
+$('quizBtn').addEventListener('click',()=>{if(!started)hideStart();openQuiz();});
+$('qx').addEventListener('click',closeQuiz);
+$('quiz').addEventListener('click',e=>{if(e.target===$('quiz'))closeQuiz();});
+$('tabD').addEventListener('click',()=>renderQuiz('d'));
+$('tabM').addEventListener('click',()=>renderQuiz('m'));
+$('tabF').addEventListener('click',()=>renderQuiz('f'));
+$('speedBtn').addEventListener('click',()=>{speed=SPEEDS[(SPEEDS.indexOf(speed)+1)%SPEEDS.length];$('speedBtn').textContent=speed+'×';});
+$('infoBtn').addEventListener('click',()=>{infoOpen=!infoOpen;});
+$('soundBtn').addEventListener('click',()=>{soundOn=!soundOn;$('soundBtn').textContent=soundOn?'🔊':'🔇';$('soundBtn').classList.toggle('off',!soundOn);ensureAudio();if(sfxG)sfxG.gain.value=soundOn?0.8:0;});
+$('musicBtn').addEventListener('click',()=>{musicOn=!musicOn;$('musicBtn').classList.toggle('off',!musicOn);ensureAudio();if(musicG)musicG.gain.value=musicOn?0.38:0;seqReset();});
+const tl=$('timeline'),tip=$('tip');
+const tlT=e=>{const r=tl.getBoundingClientRect();return clamp((e.clientX-r.left)/r.width,0,1)*TOTAL;};
+tl.addEventListener('pointerdown',e=>{if(!started)hideStart();dragging=true;tl.setPointerCapture(e.pointerId);seek(tlT(e));});
+tl.addEventListener('pointermove',e=>{const tt=tlT(e);if(dragging)seek(tt);const r=tl.getBoundingClientRect();tip.style.left=((tt/TOTAL)*r.width)+'px';tip.textContent=(chapterAt(tt)+1)+'. '+CHAPTERS[chapterAt(tt)].name;tip.style.opacity=1;});
+tl.addEventListener('pointerleave',()=>{tip.style.opacity=0;});
+tl.addEventListener('pointerup',()=>{dragging=false;});
+tl.addEventListener('wheel',e=>{e.preventDefault();if(!started)hideStart();seek(t+(e.deltaY>0||e.deltaX>0?4:-4));},{passive:false});
+tl.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){seek(t+5);e.preventDefault();e.stopPropagation();}else if(e.key==='ArrowLeft'){seek(t-5);e.preventDefault();e.stopPropagation();}});
+addEventListener('keydown',e=>{
+  if(quizOpen){if(e.key==='Escape')closeQuiz();return;}
+  if(e.target&&(e.target.tagName==='SELECT'||e.target.tagName==='TEXTAREA'))return;
+  if(e.code==='Space'){e.preventDefault();if(!started)start();else setPlaying(!playing);}
+  else if(e.key==='q'||e.key==='Q'){if(!started)hideStart();openQuiz();}
+  else if(!started)return;
+  else if(e.code==='ArrowRight')seek(t+5);
+  else if(e.code==='ArrowLeft')seek(t-5);
+  else if(e.key==='n'||e.key==='N')jumpChapter(1);
+  else if(e.key==='p'||e.key==='P')jumpChapter(-1);
+  else if(e.key==='i'||e.key==='I')infoOpen=!infoOpen;
+  else if(e.key==='c'||e.key==='C')toggleMenu();
+  else if(e.key==='m'||e.key==='M')$('soundBtn').click();
+  else if(e.key==='Escape')toggleMenu(false);
+});
+
+function resize(){
+  const W=innerWidth,H=innerHeight;renderer.setSize(W,H);
+  camera.aspect=W/H;camera.fov=W/H<1?62:45;camera.updateProjectionMatrix();
+  if(ovCam){ovCam.aspect=W/H;ovCam.updateProjectionMatrix();}
+}
+addEventListener('resize',resize);
+window.addEventListener('error',e=>console.error('PIPERR',e.message,e.lineno));
+
+function frame(now){
+  const dt=Math.min(0.1,(now-last)/1000);last=now;rt+=dt;
+  const prev=t;
+  if(playing&&!dragging&&!quizOpen){t+=dt*speed;if(t>=TOTAL){t=TOTAL;playing=false;$('playBtn').textContent='▶';}}
+  if(playing&&soundOn&&actx&&t>prev&&t-prev<0.3){for(const e of EVENTS){if(e.t>prev&&e.t<=t)SFX[e.type](actx.currentTime);}}
+  seqPump();
+  const key=schedAt(t),S=SC[key];
+  S.update(t-S.t0,rt);
+  updateHUD();camera.updateMatrixWorld();
+  updatePip();
+  renderer.clear();renderer.render(S.scene,camera);renderer.clearDepth();renderer.render(ovScene,ovCam);
+  updateLabels(key);
+  requestAnimationFrame(frame);
+}
+
+const fontsReady=Promise.race([
+  Promise.all([document.fonts.load('900 54px Nunito'),document.fonts.load('12px "Press Start 2P"')]),
+  new Promise(r=>setTimeout(r,2500))
+]);
+fontsReady.catch(()=>{}).then(init);
+})();
+</script>
+</body>
+</html>
