@@ -1065,35 +1065,84 @@ function backShell(r,col,o={}){const m=new THREE.Mesh(new THREE.SphereGeometry(r
 function rim(r,col,t=0.18){const m=new THREE.Mesh(new THREE.TorusGeometry(r,t,8,72),toon(col));return m;}
 function ribo(s=1,col='#5a3a9a'){const g=new THREE.Group();g.add(lobe(0,0,0,0.3*s,0.24*s,0.26*s,col));g.add(lobe(0.05*s,0.27*s,0,0.22*s,0.15*s,0.2*s,'#8a6ad0'));return g;}
 function riboCloud(n,box,col){const l=[];for(let i=0;i<n;i++)l.push(M4(rr(box[0],box[1]),rr(box[2],box[3]),rr(box[4],box[5]),0.16,0.13,0.14));return instanced(G.sphere,toon(col||'#5a3a9a'),l);}
-function nucleusM(r,o={}){const g=new THREE.Group();
-  g.add(backShell(r,'#c9a6ff'));g.add(backShell(r*0.93,'#e6d6ff'));g.add(rim(r,'#9b6bff',0.12*r/3));g.add(rim(r*0.93,'#b48cff',0.1*r/3));
-  const pores=[];for(let i=0;i<26;i++){const y=1-(i+0.5)/26*2,rad=Math.sqrt(1-y*y),a=i*2.399963;const d=V3(Math.cos(a)*rad,y,-Math.abs(Math.sin(a)*rad)-0.05).normalize();
-    const p=new THREE.Mesh(new THREE.TorusGeometry(0.2*r/3,0.07*r/3,6,14),toon('#6a2cff'));p.position.copy(d.clone().multiplyScalar(r*0.965));p.quaternion.setFromUnitVectors(V3(0,0,1),d);g.add(p);pores.push(p);}
-  const nuc=ball(r*0.32,'#5a2a9a');nuc.position.set(r*0.2,-r*0.1,-r*0.35);g.add(nuc);
-  const pts=[];let p=V3(0,0,-r*0.4);const rng=mulberry(3);for(let i=0;i<90;i++){p=p.clone().add(V3(rng()-0.5,rng()-0.5,rng()-0.5).multiplyScalar(r*0.35));if(p.length()>r*0.8)p.setLength(r*0.8);if(p.z>-0.2)p.z=-0.2-rng();pts.push(p);}
-  g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),400,0.05*r/3,5),toon('#ff6fae')));
-  g.userData={pores,nucleolus:nuc,r};return g;}
-function roughER(R0,n,o={}){const g=new THREE.Group();const arc=o.arc||Math.PI*0.9;const pts=[];
-  for(let i=0;i<n;i++){const R=R0+i*0.75;const t=new THREE.Mesh(new THREE.TorusGeometry(R,0.24,8,60,arc),toon(o.col||'#ff9ec4'));t.scale.z=1.6;t.rotation.z=o.rot||-arc/2;g.add(t);
-    for(let k=0;k<Math.floor(R*arc*2.2);k++){const a=(o.rot||-arc/2)+k/(R*arc*2.2)*arc;[1,-1].forEach(sd=>{if(o.smooth)return;pts.push(M4(Math.cos(a)*(R+sd*0.27),Math.sin(a)*(R+sd*0.27),rr(-0.2,0.2),0.11,0.09,0.1));});}}
-  if(!o.smooth)g.add(instanced(G.sphere,toon('#5a3a9a'),pts));return g;}
-function smoothER(seed=5,o={}){const g=new THREE.Group();const r=mulberry(seed);for(let k=0;k<5;k++){const pts=[];let p=V3((r()-0.5)*2,(r()-0.5)*2,(r()-0.5)*1);for(let i=0;i<7;i++){p=p.clone().add(V3((r()-0.5)*1.6,(r()-0.5)*1.6,(r()-0.5)*0.8));pts.push(p);}
-  g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),40,0.2,8),toon(o.col||'#ffc0a0')));}return g;}
-function golgi(o={}){const g=new THREE.Group();const n=o.n||6;const cols=['#7fb8ff','#a0a8ff','#c0a0ff','#e0a0f0','#ff9ed8','#ff8ac0'];const sacs=[];
-  for(let i=0;i<n;i++){const t=new THREE.Mesh(new THREE.TorusGeometry(2.2+i*0.5,0.2,8,48,1.3),flashMat(cols[i%6]));t.scale.z=2.4;t.rotation.z=Math.PI/2-0.65;g.add(t);sacs.push(t);
-    [-1,1].forEach(sd=>{const a=Math.PI/2-0.65+(sd>0?1.3:0)+sd*0.08;const v=ball(0.24,cols[i%6]);v.position.set(Math.cos(a)*(2.2+i*0.5),Math.sin(a)*(2.2+i*0.5),0);g.add(v);});}
-  g.userData={sacs,cis:V3(0,1.6,0),trans:V3(0,2.2+(n-1)*0.5+0.6,0)};return g;}
+function rrShape(w,h,r){const s=new THREE.Shape();const x=-w/2,y=-h/2;s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);s.lineTo(x+w,y+h-r);s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);return s;}
+function quarterFace(r,a0,bands,place){const f=new THREE.Group();let r0=0;bands.forEach(([r1,col])=>{const m=new THREE.Mesh(new THREE.RingGeometry(r0*r,r1*r,40,1,a0,Math.PI/2),toon(col,{side:THREE.DoubleSide}));f.add(m);r0=r1;});place(f);return f;}
+function cisterna(L,D,T,bend,mat){const geo=new THREE.SphereGeometry(1,56,14);const p=geo.attributes.position;
+  for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);const rim=Math.pow(Math.min(1,Math.hypot(x,z*0.85)),8);
+    p.setXYZ(i,x*L,y*T*(1+2.6*rim)+bend*(x*x+0.35*z*z),z*D);}
+  geo.computeVertexNormals();return new THREE.Mesh(geo,mat);}
+function nucleusM(r,o={}){const g=new THREE.Group();const inner=new THREE.Group();const corner=V3(-1,-1,1).normalize();inner.quaternion.setFromUnitVectors(corner,V3(-0.5,-0.18,0.85).normalize());g.add(inner);
+  const shellM=toon(o.col||'#bf9bff');
+  inner.add(new THREE.Mesh(new THREE.SphereGeometry(r,48,16,0,Math.PI*2,0,Math.PI/2),shellM));
+  inner.add(new THREE.Mesh(new THREE.SphereGeometry(r,48,16,Math.PI/2,Math.PI*1.5,Math.PI/2,Math.PI/2),shellM));
+  const bands=[[0.85,'#f3eaff'],[0.885,'#8a5ae0'],[0.94,'#fbf6ff'],[1.0,'#9b6bff']];
+  inner.add(quarterFace(r,Math.PI,bands,f=>{}));
+  inner.add(quarterFace(r,Math.PI,bands,f=>{f.rotation.y=Math.PI/2;}));
+  inner.add(quarterFace(r,Math.PI/2,bands,f=>{f.rotation.x=Math.PI/2;}));
+  const pores=[];const nP=o.pores||Math.round(46+r*6);
+  for(let i=0;i<nP;i++){const y=1-(i+0.5)/nP*2,rad=Math.sqrt(1-y*y),a=i*2.399963;const d=V3(Math.cos(a)*rad,y,Math.sin(a)*rad);
+    if(d.x<0.12&&d.y<0.12&&d.z>-0.12)continue;
+    const p=new THREE.Group();p.add(new THREE.Mesh(new THREE.TorusGeometry(0.055*r,0.017*r,6,16),toon('#6a2cff')));const hole=new THREE.Mesh(new THREE.CircleGeometry(0.045*r,12),toon('#3a1580'));hole.position.z=-0.005*r;p.add(hole);
+    p.position.copy(d.clone().multiplyScalar(r*1.0));p.quaternion.setFromUnitVectors(V3(0,0,1),d);inner.add(p);pores.push(p);}
+  const nuc=new THREE.Group();nuc.add(ball(r*0.3,'#5a2a9a'));const rng0=mulberry(11);for(let i=0;i<22;i++){const d=V3(rng0()-0.5,rng0()-0.5,rng0()-0.5).normalize();const b=ball(r*0.045,i%2?'#7a44c0':'#4a1f86');b.position.copy(d.multiplyScalar(r*0.285));nuc.add(b);}
+  nuc.position.copy(corner.clone().multiplyScalar(r*0.12));inner.add(nuc);
+  const chrom=toon('#ff6fae');const rng=mulberry(3);const e=0.012*r;
+  const maps=[(u,v)=>V3(-u,-v,e),(u,v)=>V3(-e,-u,v),(u,v)=>V3(-u,-e,v)];
+  maps.forEach(mp=>{for(let s=0;s<3;s++){const pts=[];let u=r*(0.5+rng()*0.25),v=r*(0.15+rng()*0.6),h=rng()*6.28;for(let i=0;i<30;i++){h+=(rng()-0.5)*1.5;u+=Math.cos(h)*r*0.07;v+=Math.sin(h)*r*0.07;u=Math.max(0.05*r,u);v=Math.max(0.05*r,v);const L=Math.hypot(u,v);if(L>0.8*r){u*=0.8*r/L;v*=0.8*r/L;h+=2;}if(L<0.52*r){u*=0.52*r/L;v*=0.52*r/L;h+=2;}pts.push(mp(u,v));}
+    inner.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts,false,'centripetal'),160,0.02*r,5),chrom));}});
+  const lamina=new THREE.Group();const lamM=toon('#6a2cd0');
+  [[Math.PI,f=>{}],[Math.PI,f=>{f.rotation.y=Math.PI/2;}],[Math.PI/2,f=>{f.rotation.x=Math.PI/2;}]].forEach(([a0,pl])=>{const f=new THREE.Group();const pts=[];for(let i=0;i<=28;i++){const a=a0+i/28*Math.PI/2;const rr2=r*(i%2?0.80:0.845);pts.push(V3(Math.cos(a)*rr2,Math.sin(a)*rr2,0.015*r));}
+    f.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),120,0.018*r,5),lamM));const arc=[];for(let i=0;i<=20;i++){const a=a0+i/20*Math.PI/2;arc.push(V3(Math.cos(a)*r*0.845,Math.sin(a)*r*0.845,0.015*r));}f.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(arc),60,0.022*r,5),lamM));pl(f);lamina.add(f);});
+  lamina.visible=!!o.lamina;inner.add(lamina);
+  const cutDir=corner.clone().applyQuaternion(inner.quaternion);
+  g.userData={pores,nucleolus:nuc.children[0],nucGroup:nuc,r,lamina,inner,cutDir};return g;}
+function roughER(R0,n,o={}){const g=new THREE.Group();const arc=o.arc||Math.PI*0.9;const a0=o.rot??-arc/2;const gap=o.gap||0.8;const th=o.th||0.2;const dep=o.depth||1.8;const pts=[];const N=48;
+  for(let i=0;i<n;i++){const R=R0+i*gap;const fw=i%2===0;
+    for(let k=0;k<=N;k++){const f=fw?k/N:1-k/N;const a=a0+f*arc;const w=R+Math.sin(f*arc*R*1.3+i)*0.1;pts.push(V3(Math.cos(a)*w,Math.sin(a)*w,0));}
+    if(i<n-1){const a=fw?a0+arc+gap*0.55/R:a0-gap*0.55/R;pts.push(V3(Math.cos(a)*(R+gap/2),Math.sin(a)*(R+gap/2),0));}}
+  const curve=new THREE.CatmullRomCurve3(pts);const sheet=new THREE.Mesh(new THREE.TubeGeometry(curve,n*90,th,10),toon(o.col||'#ff9ec4'));sheet.scale.z=dep/(2*th);g.add(sheet);
+  if(!o.smooth){const rb=[];const L=curve.getLength();const steps=Math.floor(L*(o.dens||1.8));const zs=[];for(let z=-dep/2+0.2;z<=dep/2-0.1;z+=0.6)zs.push(z);
+    for(let k=0;k<steps;k++){const u=k/steps;const p=curve.getPointAt(u),tg=curve.getTangentAt(u);const nr=V3(-tg.y,tg.x,0);
+      [1,-1].forEach(sd=>zs.forEach((z,zi)=>{const j=(zi%2)*0.5/steps;const q=curve.getPointAt(Math.min(1,u+j));rb.push(M4(q.x+nr.x*sd*(th+0.06),q.y+nr.y*sd*(th+0.06),z,0.1,0.085,0.1));}));
+      rb.push(M4(p.x+nr.x*0.1*(k%2?1:-1),p.y+nr.y*0.1*(k%2?1:-1),dep/2+0.04,0.1,0.085,0.1));}
+    g.add(instanced(G.sphere,toon('#5a3a9a'),rb));}
+  g.userData={sheet,curve};return g;}
+function smoothER(seed=5,o={}){const g=new THREE.Group();const r=mulberry(seed);const col=toon(o.col||'#ffc0a0');const W=o.W||4.6,H=o.H||3.6;const rad=o.rad||0.14;const nodes=[];
+  let tries=0;while(nodes.length<(o.n||17)&&tries<900){tries++;const a=r()*6.283,d=Math.sqrt(r());const p=V3(Math.cos(a)*d*W/2,Math.sin(a)*d*H/2,0);if(nodes.some(q=>q.distanceTo(p)<1.05))continue;p.z=-0.3*p.x*p.x/W+(r()-0.5)*0.7;nodes.push(p);}
+  const deg=nodes.map(()=>0);const E=[];const inT=[0];const key=new Set();
+  while(inT.length<nodes.length){let best=null;inT.forEach(a=>nodes.forEach((q,b)=>{if(inT.includes(b))return;const d=nodes[a].distanceTo(q);if(!best||d<best[2])best=[a,b,d];}));inT.push(best[1]);E.push(best);}
+  const extra=[];nodes.forEach((p,a)=>nodes.forEach((q,b)=>{if(b<=a)return;const d=p.distanceTo(q);if(d<2&&!E.some(e=>(e[0]===a&&e[1]===b)||(e[0]===b&&e[1]===a)))extra.push([a,b,d]);}));
+  extra.sort(()=>r()-0.5).slice(0,o.loops??Math.round(nodes.length/4)).forEach(e=>E.push(e));
+  E.forEach(([i,j])=>{deg[i]++;deg[j]++;const A=nodes[i],B=nodes[j];const mid=A.clone().lerp(B,0.5).add(V3((r()-0.5)*1.0,(r()-0.5)*1.0,(r()-0.5)*0.6));g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(A,mid,B),16,rad*(0.85+r()*0.4),8),col));});
+  nodes.forEach((p,i)=>{if(!deg[i])return;const b=ball(rad*1.5,null,col);b.position.copy(p);g.add(b);if(deg[i]===1){const e=ball(rad*1.9,null,col);e.position.copy(p);g.add(e);}});
+  return g;}
+function golgi(o={}){const g=new THREE.Group();const n=o.n||6;const cols=['#7fb8ff','#a0a8ff','#c0a0ff','#e0a0f0','#ff9ed8','#ff8ac0'];const sacs=[];const dy=0.5;
+  for(let i=0;i<n;i++){const L=2.7-i*0.17,bend=0.75+i*0.1;const m=cisterna(L,1.35-i*0.05,0.13,bend,flashMat(cols[i%6]));m.position.y=i*dy;g.add(m);sacs.push(m);
+    [-1,1].forEach(sd=>{if((i+(sd>0?1:0))%2)return;const v=ball(0.2,cols[i%6]);v.position.set(sd*(L+0.22),i*dy+bend*0.95+0.05,0.1);g.add(v);});}
+  [[-0.9,-0.55,0.5],[0.6,-0.65,-0.3],[-1.9,-0.3,0.2]].forEach(([x,y,z])=>{const v=ball(0.21,cols[0]);v.position.set(x,y,z);g.add(v);});
+  const top=(n-1)*dy+0.75+(n-1)*0.1;[[-0.7,top+0.15,0.5],[0.8,top+0.25,-0.2],[1.9,top-0.05,0.3]].forEach(([x,y,z])=>{const v=ball(0.23,cols[5]);v.position.set(x,y,z);g.add(v);});
+  g.userData={sacs,cis:V3(0,-0.4,0),trans:V3(0,top+0.4,0)};return g;}
 function vesicle(col='#ff9ed8',r=0.42,cargo){const g=new THREE.Group();g.add(new THREE.Mesh(G.sphere,toon(col,{transparent:true,opacity:0.65})));g.children[0].scale.setScalar(r);const rm=new THREE.Mesh(new THREE.TorusGeometry(r,0.05,6,20),toon('#ff6fae'));g.add(rm);
   if(cargo){const c=ball(r*0.45,cargo);g.add(c);}return g;}
-function lysosome(r=0.9){const g=new THREE.Group();g.add(new THREE.Mesh(G.sphere,toon('#b48cff',{transparent:true,opacity:0.55})));g.children[0].scale.setScalar(r);
-  for(let i=0;i<9;i++){const e=new THREE.Mesh(new THREE.TetrahedronGeometry(r*0.2),toon('#5a2a9a'));e.position.set(rr(-0.5,0.5)*r,rr(-0.5,0.5)*r,rr(-0.5,0.5)*r);g.add(e);}return g;}
-function peroxisome(r=0.8){const g=new THREE.Group();g.add(new THREE.Mesh(G.sphere,toon('#9fe8c0',{transparent:true,opacity:0.6})));g.children[0].scale.setScalar(r);const c=new THREE.Mesh(G.box,toon('#2fa36b'));c.scale.setScalar(r*0.7);c.rotation.set(0.5,0.5,0);g.add(c);return g;}
+function lysosome(r=0.9){const g=new THREE.Group();g.add(new THREE.Mesh(G.sphere,toon('#e2d0ff',{transparent:true,opacity:0.7,depthWrite:false})));g.children[0].scale.setScalar(r);
+  g.add(new THREE.Mesh(new THREE.TorusGeometry(r,0.075*r,8,40),toon('#8a4dff')));
+  const rng=mulberry(Math.round(r*100));for(let i=0;i<10;i++){const e=new THREE.Group();const c=i%2?'#5a2a9a':'#7a44c0';e.add(lobe(0,0,0,0.13*r,0.1*r,0.1*r,c));e.add(lobe(0.12*r,0.08*r,0,0.08*r,0.07*r,0.07*r,c));
+    const d=V3(rng()-0.5,rng()-0.5,(rng()-0.5)*0.6);d.setLength(r*(0.2+rng()*0.48));e.position.copy(d);e.rotation.z=rng()*6;g.add(e);}return g;}
+function peroxisome(r=0.8){const g=new THREE.Group();g.add(new THREE.Mesh(G.sphere,toon('#c8f2d8',{transparent:true,opacity:0.7,depthWrite:false})));g.children[0].scale.setScalar(r);
+  g.add(new THREE.Mesh(new THREE.TorusGeometry(r,0.075*r,8,40),toon('#2fa36b')));
+  const c=new THREE.Mesh(new THREE.OctahedronGeometry(r*0.36),toon('#1f7a4d',{flatShading:true}));c.scale.set(1.3,0.85,0.85);c.rotation.set(0.3,0.5,0.5);g.add(c);
+  const rng=mulberry(Math.round(r*77));for(let i=0;i<10;i++){const d=V3(rng()-0.5,rng()-0.5,(rng()-0.5)*0.5);d.setLength(r*(0.45+rng()*0.3));const b=ball(0.06*r,'#2fa36b');b.position.copy(d);g.add(b);}return g;}
 function centriole(){const g=new THREE.Group();for(let i=0;i<9;i++){const a=i/9*Math.PI*2;for(let k=0;k<3;k++){const c=new THREE.Mesh(G.cyl,toon(k===0?'#2f8fff':'#7fb8ff'));c.scale.set(0.07,1.3,0.07);const rr2=0.36+k*0.1;c.position.set(Math.cos(a+k*0.18)*rr2,0,Math.sin(a+k*0.18)*rr2);g.add(c);}}return g;}
 function centrosome(){const g=new THREE.Group();const a=centriole();g.add(a);const b=centriole();b.rotation.z=Math.PI/2;b.position.set(0.9,0,0);g.add(b);g.add(glow('#9fd8ff',3,0.4));return g;}
-function chloroplastM(o={}){const g=new THREE.Group();const sh=new THREE.Group();g.add(sh);sh.add(backShell(1,'#7ccf6a'));sh.add(backShell(0.94,'#c8f0a8'));sh.add(rim(1,'#3d9a3d',0.04));sh.add(rim(0.94,'#5fb84a',0.03));sh.scale.set(o.L||4,o.H||2,o.D||2);
-  const grana=[];[[-2.2,-0.3],[-1.1,0.5],[0,-0.4],[1.1,0.45],[2.2,-0.2],[-0.5,0.1]].forEach(([x,y],k)=>{const st=new THREE.Group();st.position.set(x*(o.L||4)/4,y*(o.H||2)/2,-0.7*(o.D||2)/2);st.scale.setScalar(Math.max(1,(o.L||4)/4));g.add(st);for(let i=0;i<6;i++){const d=new THREE.Mesh(G.cyl,toon(i%2?'#2fa84a':'#3fbf4a'));d.scale.set(0.42,0.11,0.42);d.position.y=(i-2.5)*0.15;st.add(d);}grana.push(st);});
-  for(let k=0;k<grana.length-1;k++)g.add(stick(grana[k].position,grana[k+1].position,0.05,'#5fb84a'));
-  const dna=new THREE.Mesh(new THREE.TorusGeometry(0.3,0.04,6,20),toon('#9b6bff'));dna.position.set(0.8,0.6,-0.9);g.add(dna);for(let i=0;i<6;i++){const r=ball(0.07,'#4a3a7a');r.position.set(rr(-2.5,2.5),rr(-0.8,0.8),rr(-1.2,-0.4));g.add(r);}
+function chloroplastM(o={}){const g=new THREE.Group();const L=o.L||4,H=o.H||2,D=o.D||2;const sh=new THREE.Group();g.add(sh);sh.add(backShell(1,'#6cc35a'));sh.add(backShell(0.94,'#d6f5b8'));sh.add(rim(1,'#3d9a3d',0.04));sh.add(rim(0.94,'#5fb84a',0.03));sh.scale.set(L,H,D);
+  const k=Math.max(1,L/4);const grana=[];const spots=[[-2.5,-0.25,5],[-1.7,0.35,6],[-0.85,-0.35,7],[0,0.3,6],[0.85,-0.3,7],[1.7,0.35,6],[2.5,-0.2,5]];
+  const discM=[toon('#2fa84a'),toon('#46c255')];const edgeM=toon('#1f7a35');
+  spots.forEach(([x,y,nd])=>{const st=new THREE.Group();st.position.set(x*L/4,y*H/2,-0.55*D/2);st.scale.setScalar(k);g.add(st);
+    for(let i=0;i<nd;i++){const d=new THREE.Mesh(G.cyl,discM[i%2]);d.scale.set(0.36,0.1,0.36);d.position.y=(i-(nd-1)/2)*0.13;st.add(d);const e=new THREE.Mesh(new THREE.TorusGeometry(0.36,0.025,4,20),edgeM);e.rotation.x=Math.PI/2;e.position.y=d.position.y;st.add(e);}
+    st.userData.h=nd*0.13;grana.push(st);});
+  const lamM=toon('#6cc35a');
+  for(let i=0;i<grana.length-1;i++){const a=grana[i],b=grana[i+1];[-0.25,0.25].forEach(off=>{const p=a.position.clone(),q=b.position.clone();p.y+=off*a.userData.h*k;q.y+=-off*b.userData.h*k;const d=q.clone().sub(p);const m=new THREE.Mesh(G.box,lamM);m.scale.set(d.length(),0.05*k,0.45*k);m.position.copy(p).lerp(q,0.5);m.rotation.z=Math.atan2(d.y,d.x);g.add(m);});}
+  const dna=new THREE.Mesh(new THREE.TorusGeometry(0.3,0.04,6,20),toon('#9b6bff'));dna.position.set(0.8*L/4,0.6*H/2,-0.9*D/2);g.add(dna);for(let i=0;i<6;i++){const r=ball(0.07,'#4a3a7a');r.position.set(rr(-2.5,2.5)*L/4,rr(-0.8,0.8)*H/2,rr(-1.2,-0.4)*D/2);g.add(r);}
   g.userData={grana,dna:dna.position.clone()};return g;}
 function bacterium(){const g=new THREE.Group();const body=new THREE.Mesh(capsuleGeo(1.6,3.6,20),toon('#8fd6ff',{transparent:true,opacity:0.55,depthWrite:false}));body.rotation.z=Math.PI/2;g.add(body);
   const wall=new THREE.Mesh(capsuleGeo(1.75,3.6,20),toon('#2f8fff',{transparent:true,opacity:0.25,depthWrite:false,side:THREE.BackSide}));wall.rotation.z=Math.PI/2;g.add(wall);
@@ -1110,8 +1159,10 @@ function actin(L){const g=new THREE.Group();const n=Math.floor(L/0.26);const A=[
 function ifRope(L,col='#9b6bff'){const g=new THREE.Group();for(let k=0;k<4;k++){const pts=[];for(let i=0;i<=40;i++){const a=i*0.5+k*Math.PI/2;pts.push(V3(Math.cos(a)*0.14,-L/2+i*L/40,Math.sin(a)*0.14));}g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),80,0.08,6),toon(k%2?col:'#c0a0ff')));}return g;}
 function miniMito(L=3,R=1){const g=new THREE.Group();g.add(halfCaps(R,L,true,toon('#f6b26b',{side:THREE.DoubleSide})));g.add(halfCaps(R*0.82,L,true,toon('#2fa6d6',{side:THREE.DoubleSide})));
   g.add(new THREE.Mesh(new THREE.TubeGeometry(stadiumCurve(L/2,R*0.98),90,R*0.08,6,true),toon('#ff6a2a')));g.add(new THREE.Mesh(new THREE.TubeGeometry(stadiumCurve(L/2,R*0.82),90,R*0.06,6,true),toon('#ffc94d')));
-  const pts=[];const n=6;for(let i=0;i<=n*2;i++){const x=-L/2-R*0.3+(L+R*0.6)*i/(n*2);pts.push(V3(x,(i%2?1:-1)*R*0.6,-R*0.25));}
-  g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),120,R*0.1,6),toon('#ffc94d')));return {g};}
+  const n=Math.max(4,Math.round(L/R*1.9)),cl=R*1.05,cm=toon('#ffc94d');
+  for(let i=0;i<n;i++){const x=-L/2-R*0.35+(L+R*0.7)*(i+0.5)/n;const sg=i%2?1:-1;const lim=Math.abs(x)>L/2?Math.sqrt(Math.max(0,(R*0.82)**2-(Math.abs(x)-L/2)**2)):R*0.82;const len=Math.min(cl,lim*1.25);
+    const c=new THREE.Mesh(capsuleGeo(R*0.09,len),cm);c.position.set(x,sg*(lim-len/2),-R*0.2);c.scale.z=2.2;g.add(c);}
+  return {g};}
 function animalCell(o={}){const g=new THREE.Group();const R=o.R||10;const sh=new THREE.Group();g.add(sh);sh.add(backShell(1,'#ffc8dc'));sh.add(backShell(0.97,'#fff0f5'));sh.add(rim(1,'#ff6fae',0.018));sh.add(rim(0.97,'#ffa0c0',0.012));sh.scale.set(R*1.25,R*0.9,R*0.8);
   const U={};U.nuc=nucleusM(3);U.nuc.position.set(-3.2,0.6,-1.5);g.add(U.nuc);
   U.rer=roughER(3.6,3,{arc:Math.PI*1.1,rot:-Math.PI*0.55});U.rer.position.copy(U.nuc.position);U.rer.position.z=-1.2;g.add(U.rer);
@@ -1123,15 +1174,18 @@ function animalCell(o={}){const g=new THREE.Group();const R=o.R||10;const sh=new
   U.cen=centrosome();U.cen.position.set(4,-6,-1.8);U.cen.scale.setScalar(0.9);g.add(U.cen);
   U.ves=[0,1,2].map(i=>{const v=vesicle();g.add(v);return v;});
   g.add(riboCloud(70,[-11,11,-7,7,-4.5,-0.6]));
-  const cyt=[];for(let i=0;i<12;i++){const a=i/12*Math.PI*2;cyt.push([V3(4,-6,-3),V3(Math.cos(a)*R*1.15,Math.sin(a)*R*0.82,-3.2)]);}
-  U.cyto=new THREE.Group();cyt.forEach(([a,b])=>U.cyto.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a,a.clone().lerp(b,0.5).add(V3(0,0,-1)),b),20,0.06,5),toon('#4f8cff',{transparent:true,opacity:0.7}))));g.add(U.cyto);
+  const cyt=[];for(let i=0;i<12;i++){const a=i/12*Math.PI*2;cyt.push([V3(4,-6,-3.4),V3(Math.cos(a)*R*1.15,Math.sin(a)*R*0.82,-3.6)]);}
+  U.cyto=new THREE.Group();const cytM=toon('#7fa8ff',{transparent:true,opacity:0.35,depthWrite:false});cyt.forEach(([a,b],i)=>U.cyto.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a,a.clone().lerp(b,0.5).add(V3(Math.sin(i*2.1)*1.6,Math.cos(i*1.7)*1.6,-1)),b),24,0.04,5),cytM)));g.add(U.cyto);
   g.userData=U;return g;}
-function plantCell(o={}){const g=new THREE.Group();const W=o.W||10,H=o.H||8,D=o.D||5;const wallM=toon('#3d9a3d');const memM=toon('#c8f0a8');
-  [[0,-H/2,0,W+1,0.6,D+1],[0,H/2,0,W+1,0.6,D+1],[-W/2,0,0,0.6,H+1,D+1],[W/2,0,0,0.6,H+1,D+1],[0,0,-D/2,W+1,H+1,0.6]].forEach(([x,y,z,a,b,c])=>{const m=new THREE.Mesh(G.box,wallM);m.position.set(x,y,z);m.scale.set(a,b,c);g.add(m);});
-  const vac=new THREE.Mesh(G.sphere,toon('#7cc8ff',{transparent:true,opacity:0.55,depthWrite:false}));vac.scale.set(W*0.3,H*0.33,D*0.3);vac.position.set(0.6,-0.3,-0.6);g.add(vac);
-  const nuc=nucleusM(1.4);nuc.position.set(-W*0.34,H*0.25,-1.2);g.add(nuc);
-  const chl=[[-W*0.38,-H*0.3],[W*0.36,H*0.32],[-W*0.1,H*0.4],[W*0.38,-H*0.3],[-W*0.4,0],[W*0.1,-H*0.42]].map(([x,y])=>{const c=chloroplastM({L:1.6,H:0.8,D:0.8});c.position.set(x,y,-0.6);c.rotation.z=rr(-0.4,0.4);g.add(c);return c;});
-  const pd=[-H*0.25,0,H*0.25].map(y=>{const t=new THREE.Mesh(G.cyl,toon('#ffd23f'));t.scale.set(0.14,1.2,0.14);t.rotation.z=Math.PI/2;t.position.set(W/2,y,0.2);g.add(t);return t;});
+function plantCell(o={}){const g=new THREE.Group();const W=o.W||10,H=o.H||8,D=o.D||5;
+  const wallS=rrShape(W+1.3,H+1.3,1.5);wallS.holes.push(rrShape(W,H,1));const wg=new THREE.ExtrudeGeometry(wallS,{depth:D,bevelEnabled:true,bevelThickness:0.15,bevelSize:0.12,bevelSegments:2,curveSegments:10});wg.translate(0,0,-D/2);g.add(new THREE.Mesh(wg,toon('#4aa84a')));
+  const memS=rrShape(W,H,1);memS.holes.push(rrShape(W-0.34,H-0.34,0.85));const mg=new THREE.ExtrudeGeometry(memS,{depth:D*0.96,bevelEnabled:false,curveSegments:10});mg.translate(0,0,-D/2);g.add(new THREE.Mesh(mg,toon('#b6ec8e')));
+  const back=new THREE.Mesh(new THREE.ShapeGeometry(rrShape(W,H,1),10),toon('#f2fbe8'));back.position.z=-D/2+0.02;g.add(back);
+  const vac=new THREE.Mesh(G.sphere,toon('#7cc8ff',{transparent:true,opacity:0.5,depthWrite:false}));vac.scale.set(W*0.3,H*0.33,D*0.3);vac.position.set(0.6,-0.3,-0.6);g.add(vac);
+  const ton=new THREE.Mesh(new THREE.TorusGeometry(1,0.025,6,48),toon('#2f8fff'));vac.add(ton);
+  const nuc=nucleusM(Math.min(W,H)*0.16);nuc.position.set(-W*0.32,H*0.24,-0.6);g.add(nuc);
+  const chl=[[-W*0.36,-H*0.32,0.3],[W*0.34,H*0.33,-0.2],[-W*0.06,H*0.39,0.05],[W*0.36,-H*0.3,0.25],[-W*0.4,-0.02,1.4],[W*0.1,-H*0.4,-0.05],[W*0.41,0.1,1.5]].map(([x,y,a])=>{const c=chloroplastM({L:1.6,H:0.8,D:0.8});c.position.set(x,y,-0.4);c.rotation.z=a;g.add(c);return c;});
+  const pd=[-H*0.25,0,H*0.25].map(y=>{const t=new THREE.Mesh(G.cyl,toon('#ffd23f'));t.scale.set(0.13,1.5,0.13);t.rotation.z=Math.PI/2;t.position.set(W/2+0.4,y,D/2-0.6);g.add(t);return t;});
   g.userData={vac,nuc,chl,pd,W,H};return g;}
 
 /* ============================================================
@@ -1144,7 +1198,7 @@ function buildCells(){
   const cytosol=new THREE.Mesh(G.sphere,toon('#ffe0ec',{transparent:true,opacity:0.18,depthWrite:false}));cytosol.scale.set(5.7,4.7,3.8);euk.add(cytosol);
   const en=nucleusM(1.9);en.position.set(-1.4,0.6,-1);euk.add(en);euk.add(riboCloud(40,[-5,5,-3.8,3.8,-3,-0.3]));
   const em=miniMito(2.2,0.75);em.g.position.set(3,-1.8,-1.4);euk.add(em.g);const er=roughER(2.3,2,{arc:2.4,rot:-1.6});er.position.set(-1.4,0.6,-0.8);euk.add(er);
-  const chromos=[];for(let i=0;i<3;i++){const c=new THREE.Group();[[0.35,1],[-0.35,-1]].forEach(([r])=>{const a=new THREE.Mesh(capsuleGeo(0.14,1.1),toon('#ff6fae'));a.rotation.z=r;c.add(a);});c.position.set(-1.4+(i-1)*0.9,0.6+(i%2?0.5:-0.4),0.2);c.scale.setScalar(0.85);euk.add(c);chromos.push(c);}
+  const chromos=[];for(let i=0;i<3;i++){const c=new THREE.Group();[[0.35,1],[-0.35,-1]].forEach(([r])=>{const a=new THREE.Mesh(capsuleGeo(0.14,1.1),toon('#ff6fae'));a.rotation.z=r;c.add(a);});const cp=en.position.clone().add(en.userData.cutDir.clone().multiplyScalar(1.9*0.78));c.position.set(cp.x+(i-1)*0.55,cp.y+(i%2?0.3:-0.2),cp.z+0.1);c.scale.setScalar(0.5);euk.add(c);chromos.push(c);}
   const membGlow=[erim];
   [[0.4,'boing'],[6.2,'pop'],[12.4,'ding'],[18.2,'ding'],[21,'ding'],[24.2,'ding'],[31,'pop'],[36.2,'pop'],[48.2,'pop'],[53.2,'bling']].forEach(([a,b])=>evG(a,b));
   S.labels=[
@@ -1159,7 +1213,7 @@ function buildCells(){
     euk.rotation.y=Math.sin(rt*0.35)*0.18;erim.material=erim.material;
     setGlow(cytosol.material.emissive?cytosol.material:cytosol.material,0);
     cytosol.material.opacity=t>18&&t<24?0.35+0.1*Math.sin(rt*4):0.15;
-    chromos.forEach((c,i)=>{c.rotation.z=rt*0.3+i;c.scale.setScalar(t>21&&t<30?1+0.15*Math.sin(rt*5):0.85);});
+    chromos.forEach((c,i)=>{c.rotation.z=rt*0.3+i;c.scale.setScalar(t>21&&t<30?0.6+0.1*Math.sin(rt*5):0.5);});
     setCam(cam,t);
   };
   return globalTime(S,O);
@@ -1211,7 +1265,8 @@ function buildTour(){
    ============================================================ */
 function buildNucleus(){
   const S=mkScene('#efe6ff','#fff0f8',0xf0eaf8,'#d0c0e8');const s=S.scene;const O=128;floorDisc(s,'#ebe0ff',-9,200,30);
-  const N=nucleusM(6);N.position.set(0,0.4,-1);s.add(N);
+  const N=nucleusM(6);N.position.set(0,0.4,-1);s.add(N);const tmp2=V3(0,0,0);N.updateMatrixWorld(true);
+  const exitP=N.userData.pores.map(p=>[p,p.getWorldPosition(V3(0,0,0))]).filter(([p,w])=>w.x>1.5&&w.y>2.4&&w.z>0.5).sort((a,b)=>b[1].z-a[1].z).slice(0,4).map(a=>a[0]);
   const subs=[];for(let i=0;i<6;i++){const big=i%2===0;const g=new THREE.Group();g.add(lobe(0,0,0,big?0.55:0.4,big?0.42:0.28,0.45,big?'#5a3a9a':'#8a6ad0'));s.add(g);subs.push({g,big,ph:i});}
   const rna=[];for(let i=0;i<3;i++){const r=new THREE.Mesh(new THREE.TubeGeometry(curve([[0,0,0],[0.3,0.25,0],[0.6,-0.1,0],[0.9,0.2,0],[1.2,0,0]]),20,0.06,5),toon('#ffd23f'));s.add(r);rna.push(r);}
   // translation
@@ -1219,7 +1274,7 @@ function buildNucleus(){
   const codon=[];for(let i=0;i<20;i++){const b=new THREE.Mesh(G.box,toon(BASECOL['AUGC'[i%4]]));b.scale.set(0.12,0.4,0.12);b.position.set(TX-5.7+i*0.6,-0.7,0);s.add(b);codon.push(b);}
   const R=ribo(3.2);s.add(R);const pep=[];for(let i=0;i<10;i++){const b=ball(0.26,new THREE.Color().setHSL(i/10,0.7,0.6).getStyle());s.add(b);pep.push(b);}
   // free vs bound
-  const FX=48;const erm=new THREE.Group();erm.position.set(FX+3.4,0,0);s.add(erm);{const sheet=new THREE.Mesh(G.box,toon('#ff9ec4'));sheet.scale.set(0.8,10,5);erm.add(sheet);const lum=new THREE.Mesh(G.box,toon('#ffe0ec'));lum.scale.set(3,10,5);lum.position.x=1.9;erm.add(lum);const sheet2=sheet.clone();sheet2.position.x=3.8;erm.add(sheet2);}
+  const FX=48;const erm=new THREE.Group();erm.position.set(FX+3.4,0,0);s.add(erm);{const lum=new THREE.Mesh(new THREE.ShapeGeometry(stadiumShape(4.2,1.45),24),toon('#ffe6f0'));lum.rotation.z=Math.PI/2;lum.position.set(1.2,0,-0.2);erm.add(lum);const memb=new THREE.Mesh(new THREE.TubeGeometry(stadiumCurve(4.2,1.45),160,0.3,8,true),toon('#ff9ec4'));memb.rotation.z=Math.PI/2;memb.position.set(1.2,0,-0.2);memb.scale.z=1.6;erm.add(memb);}
   const bound=[-3,-1,1,3].map(y=>{const r=ribo(2);r.position.set(FX+2.6,y,0.6);r.rotation.z=-Math.PI/2;s.add(r);return r;});
   const freeR=[[FX-6,2.4],[FX-4,-2.2],[FX-7.4,-0.6]].map(([x,y])=>{const r=ribo(2);r.position.set(x,y,0.6);s.add(r);return r;});
   const fprot=freeR.map(()=>{const p=foldBlob('#ffd23f');s.add(p);return p;});
@@ -1230,7 +1285,7 @@ function buildNucleus(){
   S.labels=[
     ['NUCLEUS 🧬',V3(0,7.8,0),128.8,152,'#8a4dff','huge'],['chromosomes (chromatin)',V3(-2.4,-1.6,1.6),129.4,146,'#ff6fae','big'],
     ['NUCLEAR ENVELOPE: double membrane',V3(-4.4,-6.6,1),134.2,152,'#9b6bff','big hot'],['pores 🚪',V3(3.6,4.6,0.5),140.2,152,'#6a2cff','big hot'],
-    ['NUCLEOLUS: makes rRNA',V3(1.2,-1.4,1.4),153,170,'#5a2a9a','big hot'],['large + small subunits',V3(5,-4.4,1.6),158.2,170,'#8a6ad0','big'],['exit through pores →',V3(6.6,3.4,1.2),164.2,170,'#6a2cff','big'],
+    ['NUCLEOLUS: makes rRNA',V3(0,-2.6,3.6),153,170,'#5a2a9a','big hot'],['large + small subunits',V3(5,-4.4,1.6),158.2,170,'#8a6ad0','big'],['exit through pores →',V3(6.6,3.4,1.2),164.2,170,'#6a2cff','big'],
     ['mRNA',V3(TX-5.6,-2.4,0.5),170.2,176,'#ff9f1c','big'],['RIBOSOME',V3(TX,2.6,0.5),170.4,176,'#5a3a9a','big hot'],['polypeptide',V3(TX+3.8,3.4,0.5),171.4,176,'#d6336c','big'],
     ['FREE ribosomes (cytosol)',V3(FX-5.6,5.4,0),182.2,202,'#c79a00','big hot'],['proteins work in cytosol (enzymes)',V3(FX-5.6,-5.4,1),183,188,'#c79a00','big'],
     ['BOUND ribosomes (on ER)',V3(FX+3.2,5.6,0),188.2,202,'#2f8fff','big hot'],['→ can be secreted',V3(FX+5.4,-5.4,1),189,195,'#2f8fff','big'],['TRANSPORT VESICLE 📦',()=>tv.position.clone().add(V3(0,1.4,0)),195.2,202,'#ff6fae','big hot']
@@ -1240,8 +1295,9 @@ function buildNucleus(){
   const tmp=V3(0,0,0);
   S.update=(t,rt)=>{
     const kN=popVis(N,t,128.6,176.2);N.rotation.y=Math.sin(rt*0.3)*0.12;N.userData.pores.forEach(p=>{p.scale.setScalar(t>140&&t<146?1.3+0.2*Math.sin(rt*6):1);});setGlow(N.userData.nucleolus.material.emissive?N.userData.nucleolus.material:N.userData.nucleolus.material,0);
-    subs.forEach((o,i)=>{const k=((t-158)*0.25+i/6)%1;o.g.visible=t>158&&t<170.4;const st=V3(1.2,-0.6,-3.1);const end=V3(5.4+i*0.3,3.8+i*0.4,0.8);o.g.position.lerpVectors(st,end,t<164?k*0.4:sm(seg(t,164+i*0.3,166+i*0.3))*0.6+0.4);o.g.rotation.set(rt+i,rt*0.7,0);});
-    rna.forEach((r,i)=>{r.visible=t>153&&t<164;const a=rt*1.2+i*2.1;r.position.set(1.2+Math.cos(a)*2.4,-0.5+Math.sin(a)*1.6,-2.2);r.rotation.z=a;});
+    const nW=N.userData.nucGroup.getWorldPosition(tmp2).clone().add(N.userData.cutDir.clone().multiplyScalar(2.2));
+    subs.forEach((o,i)=>{const k=((t-158)*0.25+i/6)%1;o.g.visible=t>158&&t<170.4;const st=nW;const pp=exitP[i%exitP.length];const end=pp.getWorldPosition(V3(0,0,0)).add(pp.getWorldDirection(V3(0,0,0)).multiplyScalar(0.9));o.g.position.lerpVectors(st,end,t<164?k*0.4:sm(seg(t,164+i*0.3,166+i*0.3))*0.6+0.4);o.g.rotation.set(rt+i,rt*0.7,0);});
+    rna.forEach((r,i)=>{r.visible=t>153&&t<164;const a=rt*1.2+i*2.1;r.position.set(nW.x+Math.cos(a)*2.2,nW.y+Math.sin(a)*1.4,nW.z+0.4);r.rotation.z=a;});
     const tv1=t>170&&t<176.4;mrna.visible=tv1;codon.forEach(c=>c.visible=tv1);R.visible=tv1;const rx=TX-4+((t-170)*0.9)%8;R.position.set(rx,-0.2,0.2);
     pep.forEach((b,i)=>{b.visible=tv1&&i<(t-170)*2;b.position.set(rx-0.2+Math.sin(i*0.9)*0.5,1.4+i*0.42,0.4);});
     const fv=t>176.6;erm.visible=fv;bound.forEach(r=>r.visible=fv&&t>188);freeR.forEach(r=>r.visible=fv);
@@ -1258,11 +1314,11 @@ function buildNucleus(){
    ============================================================ */
 function buildEndo(){
   const S=mkScene('#fff0f6','#f4ecff',0xf8eef6,'#e0c8e0');const s=S.scene;const O=202;floorDisc(s,'#ffe4f0',-8,240,50);
-  const rer=roughER(2.6,4,{arc:Math.PI*0.95,rot:Math.PI*0.52});rer.position.set(-4,-2,0);s.add(rer);
-  const ser=smoothER(7,{col:'#ffb890'});ser.scale.setScalar(1.6);ser.position.set(5.2,1.4,0);s.add(ser);
+  const rer=roughER(2.6,4,{arc:Math.PI*0.95,rot:Math.PI*0.52,depth:2.6,dens:1.3});rer.position.set(-4,-2,0);rer.rotation.x=-0.42;s.add(rer);
+  const ser=smoothER(7,{col:'#ffb890',W:6.4,H:4.8,n:20,rad:0.13,loops:7});ser.scale.setScalar(1.05);ser.position.set(5.2,1.4,0);s.add(ser);
   const lip=[];for(let i=0;i<5;i++){const p=phospholipid({s:0.35});s.add(p);lip.push(p);}const tox=[];for(let i=0;i<4;i++){const b=new THREE.Mesh(new THREE.OctahedronGeometry(0.35),toon('#6a8a2a'));s.add(b);tox.push(b);}
   // golgi
-  const GX=30;const gol=golgi({n:6});gol.scale.setScalar(1.6);gol.position.set(GX,-5.4,0);s.add(gol);
+  const GX=30;const gol=golgi({n:6});gol.scale.setScalar(1.35);gol.position.set(GX,-2.2,0);gol.rotation.x=0.28;s.add(gol);
   const inV=[0,1].map(()=>{const v=vesicle('#7fb8ff',0.45,'#ffd23f');s.add(v);return v;});const outV=[0,1,2].map(()=>{const v=vesicle('#ff8ac0',0.45,'#ffd23f');s.add(v);return v;});
   const tags=outV.map(v=>{const tg=new THREE.Mesh(new THREE.ConeGeometry(0.16,0.3,3),toon('#2fa36b'));v.add(tg);tg.position.set(0.45,0.2,0);return tg;});
   const pm=new THREE.Group();pm.position.set(GX,9.4,0);s.add(pm);pm.add(lipidBilayer(-6,6,-1.2,1.2,{sp:0.75,head:'#ff9ec4',head2:'#ff6fae',core:false}));pm.scale.setScalar(0.65);
@@ -1283,7 +1339,7 @@ function buildEndo(){
     ['ENDOPLASMIC RETICULUM',V3(0,6.2,0),202.8,230,'#ff6fae','huge'],['ROUGH ER: ribosomes',V3(-4,4.4,1),214.2,230,'#d6336c','big hot'],['SMOOTH ER: no ribosomes',V3(5.4,5.4,1),220.2,230,'#ff7a2f','big hot'],
     ['makes lipids',V3(8.4,-1.6,1),221,226,'#e0a000','big'],['detoxifies',V3(2.4,-2.6,1),221.4,226,'#6a8a2a','big'],['makes membranes',V3(-4,-5.6,1),208.4,214,'#ff6fae','big'],
     ['GOLGI COMPLEX',V3(GX,6.4,0),230.8,260,'#c060e0','huge'],['CIS face: receives from ER',V3(GX-4.6,-2.6,1),236.2,254,'#2f8fff','big hot'],['TRANS face: ships out',V3(GX+4.8,2.6,1),242.2,254,'#ff6fae','big hot'],
-    ['cisternae',V3(GX+2,-3.2,1.4),231.4,242,'#c060e0','big'],['modify · sort · tag 🏷️',V3(GX,0.6,2),248.2,254,'#2fa36b','big hot'],['EXOCYTOSIS',V3(GX+3,7.4,1),254.2,260,'#ff6fae','big hot'],
+    ['cisternae',V3(GX+4.6,0.4,1.4),231.4,242,'#c060e0','big'],['modify · sort · tag 🏷️',V3(GX,0.6,2),248.2,254,'#2fa36b','big hot'],['EXOCYTOSIS',V3(GX+3,7.4,1),254.2,260,'#ff6fae','big hot'],
     ['LYSOSOME',()=>lys.position.clone().add(V3(0,2.4,0)),260.8,278,'#8a4dff','huge'],['hydrolytic enzymes',()=>lys.position.clone().add(V3(0,-2.4,1)),261.4,266,'#5a2a9a','big'],['AUTOPHAGY ♻️',V3(LX+1.8,3.2,1),266.4,278,'#2fa36b','big hot'],
     ['PEROXISOME',V3(LX+8,2.6,0),278.2,286,'#2fa36b','big hot'],['H₂O₂ → H₂O',V3(LX+8,-2.4,1),279,286,'#2f8fff','big'],
     ['FOOD VACUOLE (phagocytosis)',V3(VX-4.4,3.8,1),292.4,298,'#c87a3a','big hot'],['CONTRACTILE VACUOLE 💦',V3(VX-7.8,3.4,1),298.2,304,'#2f8fff','big hot'],['CENTRAL VACUOLE: turgor pressure',V3(VX+9,4.6,1),304.2,310,'#2f8fff','big hot'],['VACUOLES',V3(VX,7,0),286.8,292,'#2f8fff','huge']
@@ -1293,11 +1349,11 @@ function buildEndo(){
     K(287.4,[VX,1,26],[VX,0,0]),K(291.6,[VX,1,25],[VX,0,0]),K(292.8,[VX-5,0.6,14],[VX-5,0,0]),K(303.6,[VX-5,0.6,14],[VX-5,0,0]),K(304.8,[VX+9,0.6,17],[VX+9,0,0]),K(310,[VX+9,0.6,16.5],[VX+9,0,0])];
   const tmp=V3(0,0,0);
   S.update=(t,rt)=>{
-    const kE=popVis(rer,t,202.8,230.4);popVis(ser,t,203.2,230.4,1.6);ser.rotation.y=rt*0.2;
+    const kE=popVis(rer,t,202.8,230.4);popVis(ser,t,203.2,230.4,1.1);ser.rotation.y=Math.sin(rt*0.3)*0.35;
     lip.forEach((p,i)=>{p.visible=t>220.6&&t<226.4;const k=((rt*0.3+i/5)%1);p.position.set(5.2+k*5,1.4-k*3,1);p.rotation.z=rt+i;});
     tox.forEach((b,i)=>{b.visible=t>221&&t<226.4;const k=((rt*0.4+i/4)%1);b.position.set(lerp(-0.4,4.4,k),-1.8+Math.sin(i)*0.6,1);b.scale.setScalar(k<0.7?1:1-(k-0.7)/0.3);b.rotation.set(rt,rt,0);});
-    popVis(gol,t,230.8,260.4);gol.rotation.y=Math.sin(rt*0.3)*0.25;
-    const cis=V3(GX-0.6,-1.4,0.8),trans=V3(GX+0.6,2.6,0.8);
+    popVis(gol,t,230.8,260.4,1.35);gol.rotation.y=Math.sin(rt*0.3)*0.25;
+    const cis=V3(GX,-3,0.8),trans=V3(GX,3.8,0.8);
     inV.forEach((v,i)=>{const k=((rt*0.3+i/2)%1);v.visible=t>236&&t<260.4;v.position.copy(V3(GX-8,-4.5,0.6)).lerp(cis,sm(k));v.scale.setScalar(k>0.9?1-(k-0.9)*10:1);});
     outV.forEach((v,i)=>{const k=((rt*0.25+i/3)%1);v.visible=t>242&&t<260.4;const top=V3(GX+1+i*1.4,8.6,0.4);v.position.copy(trans).lerp(top,sm(k));tags[i].visible=t>248;});
     gol.userData.sacs.forEach((m,i)=>setGlow(m.material,t>248&&t<254?0.25+0.2*Math.sin(rt*5-i):0));popVis(pm,t,242,260.4,0.65);
@@ -1383,8 +1439,7 @@ function buildCyto(){
   const div=new THREE.Group();div.position.set(AX+14,0,0);s.add(div);const halves=[-1,1].map(sd=>{const b=new THREE.Mesh(G.sphere,toon('#7fd8a8',{transparent:true,opacity:0.8}));b.scale.set(2.4,2.4,2.2);div.add(b);return b;});const ringM=new THREE.Mesh(new THREE.TorusGeometry(2.3,0.3,10,48),toon('#ff3b8a'));ringM.rotation.y=Math.PI/2;div.add(ringM);
   // intermediate filaments + lamina
   const IX=100;const rope=ifRope(9);rope.rotation.z=Math.PI/2;rope.position.set(IX-1,4.4,0);s.add(rope);const nl=nucleusM(3);nl.position.set(IX,-1.6,-1);s.add(nl);
-  const lam=[];for(let i=0;i<14;i++){const a=i/14*Math.PI+Math.PI;const p=V3(Math.cos(a)*2.55,Math.sin(a*1.0)*0.0+Math.sin(i)*2.2*0,0);}
-  const lamina=new THREE.Group();lamina.position.copy(nl.position);s.add(lamina);for(let k=0;k<6;k++){const pts=[];for(let i=0;i<=24;i++){const a=Math.PI+i/24*Math.PI;const y=-2.4+k*0.95;const r=Math.sqrt(Math.max(0.01,2.72*2.72-y*y));pts.push(V3(Math.cos(a)*r,y,Math.sin(a)*r));}lamina.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),40,0.06,5),toon('#9b6bff')));}
+  const lamina=nl.userData.lamina;
   [[417,'pop'],[422.2,'ding'],[428.2,'boop'],[433.2,'bling'],[439,'pop'],[444.2,'blip'],[450.2,'whoosh'],[456.2,'boing'],[463,'pop'],[468.2,'ding'],[474.2,'zap'],[479.2,'chomp'],[485,'pop'],[490.2,'ding'],[496.2,'bling']].forEach(([a,b])=>evG(a,b));
   S.labels=[
     ['THE CYTOSKELETON 🕸️',V3(0,9.4,0),416.8,438,'#2fa36b','huge'],['anchors organelles',V3(6,4.6,1),422.4,433,'#2fa36b','big'],
