@@ -1,7 +1,7 @@
 # Page generator for Pip's study videos
 
 The newer study pages (`water-chemistry`, `macromolecules`, `cell-structure`, `cell-size`,
-`plasma-membrane`, `membrane-transport`, `water-potential`, `enzymes`) are generated from
+`plasma-membrane`, `membrane-transport`, `water-potential`, `enzymes`, `cell-cycle`) are generated from
 one shared engine so they all look and work the same.
 
 - `template.html` – the engine (UI, Pip, audio, quiz, shared 3D model kit) with `%%SECTION%%` slots.

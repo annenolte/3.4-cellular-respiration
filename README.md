@@ -15,6 +15,7 @@ Animated 3D study videos for AP Biology Units 1–4, hosted by Pip the pixel lea
 | 3 | Topic 3.4 · Photosynthesis | `photosynthesis.html`, `photosynthesis-adventure.html` |
 | 3 | Topic 3.5 · Cellular respiration | `cellular-respiration.html` |
 | 4 | Topics 4.1–4.3 and 4.4 · Cell communication & feedback | `cell-communication.html` |
+| 4 | Topics 4.5 & 4.6 · Cell cycle & regulation | `cell-cycle.html` |
 
 The newer pages are generated from `pages-src/` (see `pages-src/README.md`).
 
